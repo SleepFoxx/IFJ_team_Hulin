@@ -1,3 +1,11 @@
+/*
+* Projekt: Implementacia kompilatora jazyka IFJ26
+* Subor: token.h
+* Popis: Hlavna struktura tokenov, rozhranie medzi lexerom a parserom
+* Autor: [Jakub Hulin] (xhulinj00)
+* AI: Prompt: "Skontroluj ci je definicia tokenu dostatocna a ci je potrebne pridat dalsie polia do struktury. Oznac kategorie prislusnym komentarom."
+*     Model: Claude opus 5.5 medium effort
+*/
 #ifndef TOKEN_H
 #define TOKEN_H
 
@@ -15,7 +23,7 @@ typedef enum {
     TOK_DOUBLE,
     TOK_STRING,
 
-    /* Klucovy slova */
+    /* Klucove slova */
     TOK_KW_DEF,
     TOK_KW_DO,
     TOK_KW_DOUBLE,
