@@ -1,8 +1,9 @@
 /*
-* Projekt: Implementacia kompilatora jazyka IFJ26
-* Subor: token.h
-* Popis: Hlavna struktura tokenov, rozhranie medzi lexerom a parserom
-* Autor: [Jakub Hulin] (xhulinj00)
+* Project: Implementation of a compiler for the IFJ26 language
+* File: token.h
+* Description: Main token structure, interface between lexer and parser
+* Author: [Jakub Hulin] (xhulinj00)
+* Date: 08.10.2026
 * AI: Prompt: "Skontroluj ci je definicia tokenu dostatocna a ci je potrebne pridat dalsie polia do struktury. Oznac kategorie prislusnym komentarom."
 *     Model: Claude opus 5.5 medium effort
 */
@@ -10,20 +11,20 @@
 #define TOKEN_H
 
 typedef enum {
-    /* Specialne tokeny */
+    /* Special tokens */
     TOK_EOF,
     TOK_NEWLINE,
     TOK_INDENT,
     TOK_DEDENT,
     TOK_AT_MAIN,
 
-    /* Literaly */
+    /* Literals */
     TOK_ID,
     TOK_INT,
     TOK_DOUBLE,
     TOK_STRING,
 
-    /* Klucove slova */
+    /* Keywords */
     TOK_KW_DEF,
     TOK_KW_DO,
     TOK_KW_DOUBLE,
@@ -36,12 +37,12 @@ typedef enum {
     TOK_KW_VAL,
     TOK_KW_WHILE,
 
-    /* Datove typy */
+    /* Data types */
     TOK_KW_INT,
     TOK_KW_STRING,
     TOK_KW_VAR,
 
-    /* Matematicke operatory */
+    /* Mathematical operators */
     TOK_PLUS,
     TOK_MINUS,
     TOK_MUL,
@@ -61,7 +62,7 @@ typedef enum {
     TOK_SEMICOLON,
 } TokenType;
 
-/* Struktura tokenu */
+/* Structure of a token */
 typedef struct {
     TokenType type;
     int line;
@@ -70,7 +71,7 @@ typedef struct {
     char* str_value;
 } Token;
 
-/* Funkcia na uvolnenie str_value tokenu */
+/* Function to free the str_value of a token */
 void token_free(Token* t);
 
 #endif
