@@ -1,4 +1,7 @@
-* text=auto
+* text=auto eol=lf
+rozdeleni text eol=lf
+Makefile text eol=lf
+*.sh text eol=lf
 *.pdf binary
 *.png binary
 *.zip binary

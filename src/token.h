@@ -70,7 +70,7 @@ typedef struct {
     char* str_value;
 } Token;
 
-/* Funkcia na uvolnenie pamate tokenu */
+/* Funkcia na uvolnenie str_value tokenu */
 void token_free(Token* t);
 
 #endif
