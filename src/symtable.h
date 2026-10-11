@@ -1,40 +1,39 @@
 /*
-* Project: Implementation of a compiler for the IFJ26 language
-* File: symtable.h
-* Description: Symbol table implementation
-* Author: [Martin Synák] (xsynakm00)
-* Date: 08.10.2026
-*/
-
+ * Project: Implementation of a compiler for the IFJ26 language
+ * File: symtable.h
+ * Description: Symbol table implementation
+ * Author: [Martin Synák] (xsynakm00)
+ * Date: 08.10.2026
+ */
 
 #ifndef SYMTABLE_H
 #define SYMTABLE_H
 
 #include <stdbool.h>
 
-typedef enum{
+typedef enum {
     TYPE_INT,
     TYPE_DOUBLE,
     TYPE_STRING,
     TYPE_UNIT,
     TYPE_UNKNOWN
-}SymbolType;
+} SymbolType;
 
-typedef enum{
+typedef enum {
     KIND_VARIABLE,
     KIND_FUNCTION,
     KIND_PARAMETER
-}SymbolKind;
+} SymbolKind;
 
-typedef enum{
+typedef enum {
     MUTABLE,
     IMMUTABLE
-}Mutability;
+} Mutability;
 
 typedef struct {
     char* name;
     SymbolType type;
-}FuncParam;
+} FuncParam;
 
 typedef struct {
     char* name;
@@ -49,9 +48,7 @@ typedef struct {
     bool is_defined;
     bool is_used;
 
-    
-}SymbolTableEntry;
-
+} SymbolTableEntry;
 
 typedef struct symtable_t symtable_t;
 
