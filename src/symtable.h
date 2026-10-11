@@ -10,6 +10,8 @@
 #ifndef SYMTABLE_H
 #define SYMTABLE_H
 
+#include <stdbool.h>
+
 typedef enum{
     TYPE_INT,
     TYPE_DOUBLE,
@@ -44,8 +46,8 @@ typedef struct {
     int param_count;
     FuncParam* params;
 
-    int is_defined;
-    int is_used;
+    bool is_defined;
+    bool is_used;
 
     
 }SymbolTableEntry;
@@ -56,7 +58,7 @@ typedef struct symtable_t symtable_t;
 symtable_t* symtable_init();
 void symtable_free(symtable_t* table);
 
-int symtable_insert(symtable_t* table, const char* key, SymbolTableEntry data);
+bool symtable_insert(symtable_t* table, const char* key, SymbolTableEntry data);
 
 SymbolTableEntry* symtable_lookup(symtable_t* table, const char* key);
 
