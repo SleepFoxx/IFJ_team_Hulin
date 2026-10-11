@@ -2,7 +2,7 @@
 * Project: Implementation of a compiler for the IFJ26 language
 * File: token.h
 * Description: Main token structure, interface between lexer and parser
-* Author: [Jakub Hulin] (xhulinj00)
+* Author: [Jakub Hulín] (xhulinj00)
 * Date: 08.10.2026
 * AI: Prompt: "Skontroluj ci je definicia tokenu dostatocna a ci je potrebne pridat dalsie polia do struktury. Oznac kategorie prislusnym komentarom."
 *     Model: Claude opus 5.5 medium effort
