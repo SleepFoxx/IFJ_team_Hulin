@@ -1,19 +1,18 @@
 /*
-* Project: Implementation of a compiler for the IFJ26 language
-* File: ast.h
-* Description: header file for ast
-* Author: [Ronnie Rybárik] (xrybarr00)
-* Date: 10.10.2026
-*/
+ * Project: Implementation of a compiler for the IFJ26 language
+ * File: ast.h
+ * Description: header file for ast
+ * Author: [Ronnie Rybárik] (xrybarr00)
+ * Date: 10.10.2026
+ */
 
 #ifndef AST_H
 #define AST_H
 
-
 #include <stdbool.h>
 /* NODES */
 
-typedef enum{
+typedef enum {
     /* program strucutre */
     AST_PROGRAM,
     AST_FUNC,
@@ -41,7 +40,7 @@ typedef enum{
 
 /* DATA TYPES */
 
-typedef enum{
+typedef enum {
     AST_TYPE_UNKNOWN = 0,
     AST_TYPE_INT,
     AST_TYPE_DOUBLE,
@@ -53,7 +52,7 @@ typedef enum{
 
 /* OPERATORS */
 
-typedef enum{
+typedef enum {
     AST_OP_NEG,
     AST_OP_ADD,
     AST_OP_SUB,
@@ -71,20 +70,20 @@ typedef enum{
 
 typedef struct AstNode AstNode;
 
-struct AstNode{
+struct AstNode {
     AstKind kind;
     int line; /* line of the source code */
     AstType type;
-    AstNode *next;
+    AstNode* next;
 
-    union{
+    union {
         /* ast_program */
-        struct{
-            AstNode *first_child;
+        struct {
+            AstNode* first_child;
         } program;
 
         /* ast_func */
-        struct{
+        struct {
             char* name;
             AstNode* first_param;
             AstType return_type;
@@ -93,18 +92,18 @@ struct AstNode{
         } func;
 
         /* ast_param */
-        struct{
+        struct {
             char* name;
             AstType param_type;
         } param;
 
         /* ast_block */
-        struct{
+        struct {
             AstNode* first_statement;
         } block;
 
         /* ast_var_def */
-        struct{
+        struct {
             char* name;
             bool is_mutable; /* true for var, false for val */
             AstType declared_type;
@@ -112,64 +111,64 @@ struct AstNode{
         } var_def;
 
         /* ast_assign */
-        struct{
+        struct {
             char* name;
             AstNode* value;
         } assign;
 
         /* ast_if */
-        struct{
+        struct {
             AstNode* condition;
             AstNode* then_branch;
             AstNode* else_branch;
         } if_stmt;
 
         /* ast_while */
-        struct{
+        struct {
             AstNode* condition;
             AstNode* body;
         } while_stmt;
 
         /* ast_return */
-        struct{
+        struct {
             AstNode* return_value;
         } return_stmt;
 
         /* ast_int_lit */
-        struct{
+        struct {
             long long value;
         } int_lit;
 
         /* ast_double_lit */
-        struct{
+        struct {
             double value;
         } double_lit;
 
         /* ast_string_lit */
-        struct{
+        struct {
             char* value;
         } string_lit;
 
         /* ast_var */
-        struct{
+        struct {
             char* name;
         } var;
 
         /* ast_unary */
-        struct{
+        struct {
             AstOp op;
             AstNode* operand;
         } unary;
 
         /* ast_binary */
-        struct{
+        struct {
             AstOp op; /* any operator except AST_OP_NEG */
             AstNode* left;
             AstNode* right;
         } binary;
 
         /* ast_call */
-        struct{
+        struct {
             char* name;
             AstNode* first_arg;
         } call;
