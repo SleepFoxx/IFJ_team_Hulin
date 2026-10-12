@@ -6,16 +6,11 @@
  * Date: 08.10.2026
  */
 
-
 #ifndef SEMANTIC_H
 #define SEMANTIC_H
 
-
 #include "ast.h"
-
 
 int semantic_analysis(AstNode* root);
 
-
 #endif
-
