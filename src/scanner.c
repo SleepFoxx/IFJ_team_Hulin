@@ -40,3 +40,248 @@ static const struct {
     { "var", TOK_KW_VAR },
     { "while", TOK_KW_WHILE },
 };
+
+static FILE* input = NULL;
+static int line = 1;
+
+static DString buffer;
+static bool buffer_ready = false;
+
+static bool line_has_token = false; /* NEWLINE only after non-empty line */
+
+static Token pushed_token;
+static bool has_pushed_token = false;
+
+void token_free(Token* t)
+{
+    free(t->str_value);
+    t->str_value = NULL;
+}
+
+void scanner_init(FILE* input_file)
+{
+    input = input_file;
+    line = 1;
+    line_has_token = false;
+    has_pushed_token = false;
+}
+
+void scanner_free(void)
+{
+    if (buffer_ready) {
+        dstring_free(&buffer);
+        buffer_ready = false;
+    }
+    if (has_pushed_token) {
+        token_free(&pushed_token);
+        has_pushed_token = false;
+    }
+    input = NULL;
+}
+
+/* Takes over a token */
+int scanner_unget(Token* t)
+{
+    if (has_pushed_token) {
+        return ERROR_INTERNAL; /* Only one token can be pushed back */
+    }
+
+    pushed_token = *t;
+    has_pushed_token = true;
+    return 0;
+}
+
+/* Reads next char and counts */
+static int next_char(void)
+{
+    int c = getc(input);
+    if (c == '\n') {
+        line++;
+    }
+    return c;
+}
+
+/* Returns a char back, next_char() reads it again */
+static void unget_char(int c)
+{
+    if (c == EOF) {
+        return;
+    }
+    if (c == '\n') {
+        line--;
+    }
+    ungetc(c, input);
+}
+
+/* Finished a token without a value */
+static int make_token(Token* out, TokenType type)
+{
+    out->type = type;
+    if (type != TOK_NEWLINE && type != TOK_EOF) {
+        line_has_token = true;
+    }
+    return 0;
+}
+
+/* Make a token from value in the buffer */
+static int make_string_token(Token* out, TokenType type)
+{
+    out->str_value = dstring_copy(&buffer);
+    if (out->str_value == NULL) {
+        return ERROR_INTERNAL;
+    }
+    return make_token(out, type);
+}
+
+/* Make a token for identifier or keyword */
+static int make_id_token(Token* out)
+{
+    const char* word = dstring_cstr(&buffer);
+    for (size_t i = 0; i < sizeof(keywords) / sizeof(keywords[0]); i++) {
+        if (strcmp(word, keywords[i].word) == 0) {
+            return make_token(out, keywords[i].type);
+        }
+    }
+    return make_string_token(out, TOK_ID);
+}
+
+int scanner_next(Token* token_out)
+{
+    token_out->type = TOK_EOF;
+    token_out->line = line;
+    token_out->int_value = 0;
+    token_out->double_value = 0.0;
+    token_out->str_value = NULL;
+
+    if (has_pushed_token) {
+        *token_out = pushed_token;
+        has_pushed_token = false;
+        return 0;
+    }
+
+    if (!buffer_ready) {
+        if (dstring_init(&buffer) != 0) {
+            return ERROR_INTERNAL;
+        }
+        buffer_ready = true;
+    }
+    dstring_clear(&buffer);
+
+    ScannerState state = STATE_START;
+    while (true) {
+        int c = next_char();
+
+        switch (state) {
+        case STATE_START:
+            token_out->line = line;
+            switch (c) {
+            case ' ':
+            case '\t':
+                break;
+
+            case '\n':
+                if (line_has_token) {
+                    line_has_token = false;
+                    token_out->line = line - 1;
+                    return make_token(token_out, TOK_NEWLINE);
+                }
+                break;
+            case EOF:
+                return make_token(token_out, TOK_EOF);
+            case '(':
+                return make_token(token_out, TOK_LPAR);
+            case ')':
+                return make_token(token_out, TOK_RPAR);
+            case '+':
+                return make_token(token_out, TOK_PLUS);
+            case '!':
+                c = next_char();
+                if (c == '=') {
+                    return make_token(token_out, TOK_NEQ);
+                } else {
+                    unget_char(c);
+                    return ERROR_LEXICAL;
+                }
+            case '-':
+                return make_token(token_out, TOK_MINUS);
+            case '*':
+                return make_token(token_out, TOK_MUL);
+            case '>':
+                c = next_char();
+                if (c == '=') {
+                    return make_token(token_out, TOK_GE);
+                } else {
+                    unget_char(c);
+                    return make_token(token_out, TOK_GT);
+                }
+            case '<':
+                c = next_char();
+                if (c == '=') {
+                    return make_token(token_out, TOK_LE);
+                } else {
+                    unget_char(c);
+                    return make_token(token_out, TOK_LT);
+                }
+            case '=':
+                c = next_char();
+                if (c == '=') {
+                    return make_token(token_out, TOK_EQ);
+                } else {
+                    unget_char(c);
+                    return make_token(token_out, TOK_ASSIGN);
+                }
+            case ':':
+                return make_token(token_out, TOK_COLON);
+            case ',':
+                return make_token(token_out, TOK_COMMA);
+            case '.':
+                return make_token(token_out, TOK_DOT);
+            case ';':
+                return make_token(token_out, TOK_SEMICOLON);
+            case '/':
+                c = next_char();
+                if (c == '/') {
+                    /* Skip comment */
+                    while (true) {
+                        c = next_char();
+                        if (c == '\n' || c == EOF) {
+                            unget_char(c);
+                            break;
+                        }
+                    }
+                } else if (c == '*') {
+                    /* Skip multi-line comment */
+                    int prev = 0;
+                    int depth = 1;
+                    while (true) {
+                        c = next_char();
+                        if (c == EOF) {
+                            return ERROR_LEXICAL; /* Unterminated comment */
+                        }
+                        if (prev == '*' && c == '/') {
+                            depth--;
+                            if (depth == 0) {
+                                break; /* End of comment */
+                            }
+                            prev = 0;
+                            continue;
+                        }
+                        if (c == '/') {
+                            int cc = next_char();
+                            if (cc == '*') {
+                                depth++;
+                                prev = 0;
+                                continue;
+                            }
+                            unget_char(cc);
+                        }
+                        prev = c;
+                    }
+                } else {
+                    unget_char(c);
+                    return make_token(token_out, TOK_DIV);
+                }
+            }
+        }
+    }
+}
