@@ -11,7 +11,11 @@ HEADERS = $(wildcard src/*.h)
 build: $(TARGET)
 
 $(TARGET): $(SRC) $(HEADERS)
-	$(CC) $(CFLAGS) $(SRC) -o $@ 
+	@if [ -z "$(SRC)" ]; then \
+		echo "No source files found in src/. Skipping build."; \
+	else \
+		$(CC) $(CFLAGS) $(SRC) -o $@; \
+	fi
 
 check: format-check
 
