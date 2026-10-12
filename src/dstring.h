@@ -17,17 +17,17 @@ typedef struct {
     size_t capacity;
 } DString;
 
-/* Initializes a new empty dynamic string 
+/* Initializes a new empty dynamic string
  * Returns 0 or ERROR_INTERNAL
  */
 int dstring_init(DString* str);
 
-/* Appends a character to the end of the dynamic string 
+/* Appends a character to the end of the dynamic string
  * Returns 0 or ERROR_INTERNAL
  */
 int dstring_append_char(DString* str, char c);
 
-/* Appends a null terminated string 
+/* Appends a null terminated string
  * Returns 0 or ERROR_INTERNAL
  */
 int dstring_append_str(DString* str, const char* s);
@@ -44,8 +44,8 @@ const char* dstring_cstr(const DString* str);
 /* Returns the number of chars without terminating */
 size_t dstring_len(const DString* str);
 
-/* Returns a copy of the dynamic string 
- * Caller releases with free() 
+/* Returns a copy of the dynamic string
+ * Caller releases with free()
  */
 char* dstring_copy(const DString* str);
 
