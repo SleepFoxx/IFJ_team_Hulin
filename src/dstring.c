@@ -40,6 +40,7 @@ int dstring_init(DString* str)
     str->length = 0;
     str->data = malloc(DSTRING_INITIAL_CAPACITY);
     if (str->data == NULL) {
+        str->capacity = 0;
         return ERROR_INTERNAL;
     }
 
