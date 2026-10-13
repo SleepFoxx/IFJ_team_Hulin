@@ -19,6 +19,7 @@
 typedef enum {
     STATE_START,
     STATE_ID,
+    STATE_UNDERSCORE,
 } ScannerState;
 
 static const struct {
@@ -297,7 +298,38 @@ int scanner_next(Token* token_out)
                     }
                     return make_token(token_out, TOK_DIV);
                 }
+                break;
+
+            default:
+                if (isalpha(c) || c == '_') {
+                    if (dstring_append_char(&buffer, c) != 0) {
+                        return ERROR_INTERNAL;
+                    }
+                    state = (c == '_') ? STATE_UNDERSCORE : STATE_ID;
+                    break;
+                }
+                return ERROR_LEXICAL;
             }
+            break;
+        case STATE_ID:
+            if (isalnum(c) || c == '_') {
+                if (dstring_append_char(&buffer, c) != 0) {
+                    return ERROR_INTERNAL;
+                }
+                break;
+            }
+            unget_char(c);
+            return make_id_token(token_out);
+        case STATE_UNDERSCORE:
+            if (isalnum(c) || c == '_') {
+                if (dstring_append_char(&buffer, c) != 0) {
+                    return ERROR_INTERNAL;
+                }
+                state = STATE_ID;
+                break;
+            }
+            unget_char(c);
+            return ERROR_LEXICAL;
         }
     }
 }
