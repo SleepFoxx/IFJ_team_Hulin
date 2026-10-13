@@ -20,6 +20,9 @@ typedef enum {
     STATE_START,
     STATE_ID,
     STATE_UNDERSCORE,
+    STATE_INT,
+    STATE_ZERO,
+    STATE_INT_UNDERSCORE,
 } ScannerState;
 
 static const struct {
@@ -146,6 +149,13 @@ static int make_id_token(Token* out)
         }
     }
     return make_string_token(out, TOK_ID);
+}
+
+/* Make a token for an integer */
+static int make_int_token(Token* out)
+{
+    out->int_value = strtoll(dstring_cstr(&buffer), NULL, 10);
+    return make_token(out, TOK_INT);
 }
 
 int scanner_next(Token* token_out)
@@ -308,6 +318,13 @@ int scanner_next(Token* token_out)
                     state = (c == '_') ? STATE_UNDERSCORE : STATE_ID;
                     break;
                 }
+                if (isdigit(c)) {
+                    if (dstring_append_char(&buffer, c) != 0) {
+                        return ERROR_INTERNAL;
+                    }
+                    state = (c == '0') ? STATE_ZERO : STATE_INT;
+                    break;
+                }
                 return ERROR_LEXICAL;
             }
             break;
@@ -326,6 +343,35 @@ int scanner_next(Token* token_out)
                     return ERROR_INTERNAL;
                 }
                 state = STATE_ID;
+                break;
+            }
+            unget_char(c);
+            return ERROR_LEXICAL;
+        case STATE_ZERO:
+            if (isdigit(c) || c == '_') {
+                return ERROR_LEXICAL;
+            }
+            unget_char(c);
+            return make_int_token(token_out);
+        case STATE_INT:
+            if (isdigit(c)) {
+                if (dstring_append_char(&buffer, c) != 0) {
+                    return ERROR_INTERNAL;
+                }
+                break;
+            }
+            if (c == '_') {
+                state = STATE_INT_UNDERSCORE;
+                break;
+            }
+            unget_char(c);
+            return make_int_token(token_out);
+        case STATE_INT_UNDERSCORE:
+            if (isdigit(c)) {
+                if (dstring_append_char(&buffer, c) != 0) {
+                    return ERROR_INTERNAL;
+                }
+                state = STATE_INT;
                 break;
             }
             unget_char(c);
