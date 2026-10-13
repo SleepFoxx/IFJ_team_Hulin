@@ -48,6 +48,7 @@ static DString buffer;
 static bool buffer_ready = false;
 
 static bool line_has_token = false; /* NEWLINE only after non-empty line */
+static bool eol_required = false;
 
 static Token pushed_token;
 static bool has_pushed_token = false;
@@ -62,6 +63,7 @@ void scanner_init(FILE* input_file)
 {
     input = input_file;
     line = 1;
+    eol_required = false;
     line_has_token = false;
     has_pushed_token = false;
 }
@@ -174,12 +176,16 @@ int scanner_next(Token* token_out)
         switch (state) {
         case STATE_START:
             token_out->line = line;
+            if (eol_required && c != ' ' && c != '\t' && c != '\n' && c != EOF && c != '/') {
+                return ERROR_LEXICAL;
+            }
             switch (c) {
             case ' ':
             case '\t':
                 break;
 
             case '\n':
+                eol_required = false;
                 if (line_has_token) {
                     line_has_token = false;
                     token_out->line = line - 1;
@@ -253,10 +259,14 @@ int scanner_next(Token* token_out)
                     /* Skip multi-line comment */
                     int prev = 0;
                     int depth = 1;
+                    bool has_newline = false;
                     while (true) {
                         c = next_char();
                         if (c == EOF) {
                             return ERROR_LEXICAL; /* Unterminated comment */
+                        }
+                        if (c == '\n') {
+                            has_newline = true;
                         }
                         if (prev == '*' && c == '/') {
                             depth--;
@@ -277,8 +287,14 @@ int scanner_next(Token* token_out)
                         }
                         prev = c;
                     }
+                    if (has_newline) {
+                        eol_required = true;
+                    }
                 } else {
                     unget_char(c);
+                    if (eol_required) {
+                        return ERROR_LEXICAL;
+                    }
                     return make_token(token_out, TOK_DIV);
                 }
             }
