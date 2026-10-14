@@ -8,6 +8,7 @@
 #include "scanner.h"
 
 #include <ctype.h>
+#include <math.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,6 +24,13 @@ typedef enum {
     STATE_INT,
     STATE_ZERO,
     STATE_INT_UNDERSCORE,
+    STATE_INT_DOT,
+    STATE_DOUBLE,
+    STATE_DOUBLE_UNDERSCORE,
+    STATE_EXP_START,
+    STATE_EXP_SIGN,
+    STATE_EXP,
+    STATE_EXP_UNDERSCORE,
 } ScannerState;
 
 static const struct {
@@ -158,6 +166,16 @@ static int make_int_token(Token* out)
     return make_token(out, TOK_INT);
 }
 
+/* Make a token for a double */
+static int make_double_token(Token* out)
+{
+    out->double_value = strtod(dstring_cstr(&buffer), NULL);
+    if (isinf(out->double_value)) {
+        return ERROR_LEXICAL;
+    }
+    return make_token(out, TOK_DOUBLE);
+}
+
 int scanner_next(Token* token_out)
 {
     token_out->type = TOK_EOF;
@@ -252,6 +270,15 @@ int scanner_next(Token* token_out)
             case ',':
                 return make_token(token_out, TOK_COMMA);
             case '.':
+                c = next_char();
+                if (isdigit(c)) {
+                    if (dstring_append_char(&buffer, '.') != 0 || dstring_append_char(&buffer, c) != 0) {
+                        return ERROR_INTERNAL;
+                    }
+                    state = STATE_DOUBLE;
+                    break;
+                }
+                unget_char(c);
                 return make_token(token_out, TOK_DOT);
             case ';':
                 return make_token(token_out, TOK_SEMICOLON);
@@ -271,6 +298,10 @@ int scanner_next(Token* token_out)
                     int prev = 0;
                     int depth = 1;
                     bool has_newline = false;
+                    /* AI:
+                     * Prompt: "Skontroluj ci je spravne implementovana kontrola nested komentarov. V pripade chyb poznamenaj kde je logika nespravna"
+                     * Model: Claude opus 5.5 effort medium
+                     */
                     while (true) {
                         c = next_char();
                         if (c == EOF) {
@@ -351,6 +382,13 @@ int scanner_next(Token* token_out)
             if (isdigit(c) || c == '_') {
                 return ERROR_LEXICAL;
             }
+            if (c == '.' || c == 'e' || c == 'E') {
+                if (dstring_append_char(&buffer, c) != 0) {
+                    return ERROR_INTERNAL;
+                }
+                state = (c == '.') ? STATE_INT_DOT : STATE_EXP_START;
+                break;
+            }
             unget_char(c);
             return make_int_token(token_out);
         case STATE_INT:
@@ -364,6 +402,13 @@ int scanner_next(Token* token_out)
                 state = STATE_INT_UNDERSCORE;
                 break;
             }
+            if (c == '.' || c == 'e' || c == 'E') {
+                if (dstring_append_char(&buffer, c) != 0) {
+                    return ERROR_INTERNAL;
+                }
+                state = (c == '.') ? STATE_INT_DOT : STATE_EXP_START;
+                break;
+            }
             unget_char(c);
             return make_int_token(token_out);
         case STATE_INT_UNDERSCORE:
@@ -372,6 +417,102 @@ int scanner_next(Token* token_out)
                     return ERROR_INTERNAL;
                 }
                 state = STATE_INT;
+                break;
+            }
+            unget_char(c);
+            return ERROR_LEXICAL;
+        case STATE_EXP_START:
+            if (c == '+' || c == '-') {
+                if (dstring_append_char(&buffer, c) != 0) {
+                    return ERROR_INTERNAL;
+                }
+                state = STATE_EXP_SIGN;
+                break;
+            }
+            if (isdigit(c)) {
+                if (dstring_append_char(&buffer, c) != 0) {
+                    return ERROR_INTERNAL;
+                }
+                state = STATE_EXP;
+                break;
+            }
+            unget_char(c);
+            return ERROR_LEXICAL;
+        case STATE_INT_DOT:
+            if (isdigit(c)) {
+                if (dstring_append_char(&buffer, c) != 0) {
+                    return ERROR_INTERNAL;
+                }
+                state = STATE_DOUBLE;
+                break;
+            }
+            unget_char(c);
+            return ERROR_LEXICAL;
+        case STATE_DOUBLE:
+            if (isdigit(c)) {
+                if (dstring_append_char(&buffer, c) != 0) {
+                    return ERROR_INTERNAL;
+                }
+                break;
+            }
+            if (c == '_') {
+                state = STATE_DOUBLE_UNDERSCORE;
+                break;
+            }
+            if (c == 'e' || c == 'E') {
+                if (dstring_append_char(&buffer, c) != 0) {
+                    return ERROR_INTERNAL;
+                }
+                state = STATE_EXP_START;
+                break;
+            }
+            if (c == 'd' || c == 'D') {
+                return make_double_token(token_out);
+            }
+            unget_char(c);
+            return make_double_token(token_out);
+        case STATE_DOUBLE_UNDERSCORE:
+            if (isdigit(c)) {
+                if (dstring_append_char(&buffer, c) != 0) {
+                    return ERROR_INTERNAL;
+                }
+                state = STATE_DOUBLE;
+                break;
+            }
+            unget_char(c);
+            return ERROR_LEXICAL;
+        case STATE_EXP_SIGN:
+            if (isdigit(c)) {
+                if (dstring_append_char(&buffer, c) != 0) {
+                    return ERROR_INTERNAL;
+                }
+                state = STATE_EXP;
+                break;
+            }
+            unget_char(c);
+            return ERROR_LEXICAL;
+        case STATE_EXP:
+            if (isdigit(c)) {
+                if (dstring_append_char(&buffer, c) != 0) {
+                    return ERROR_INTERNAL;
+                }
+                break;
+            }
+            if (c == '_') {
+                state = STATE_EXP_UNDERSCORE;
+                break;
+            }
+            if (c == 'd' || c == 'D') {
+                return make_double_token(token_out);
+            }
+            unget_char(c);
+            return make_double_token(token_out);
+        case STATE_EXP_UNDERSCORE:
+            if (isdigit(c)) {
+                if (dstring_append_char(&buffer, c) != 0) {
+                    return ERROR_INTERNAL;
+                }
+                state = STATE_EXP;
                 break;
             }
             unget_char(c);
