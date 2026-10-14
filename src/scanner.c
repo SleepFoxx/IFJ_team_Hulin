@@ -31,6 +31,13 @@ typedef enum {
     STATE_EXP_SIGN,
     STATE_EXP,
     STATE_EXP_UNDERSCORE,
+    STATE_STRING_OPEN,
+    STATE_STRING,
+    STATE_STRING_ESCAPE,
+    STATE_STRING_EMPTY,
+    STATE_ML_STRING,
+    STATE_ML_QUOTE1,
+    STATE_ML_QUOTE2,
 } ScannerState;
 
 static const struct {
@@ -341,6 +348,10 @@ int scanner_next(Token* token_out)
                 }
                 break;
 
+            case '"':
+                state = STATE_STRING_OPEN;
+                break;
+
             default:
                 if (isalpha(c) || c == '_') {
                     if (dstring_append_char(&buffer, c) != 0) {
@@ -517,6 +528,100 @@ int scanner_next(Token* token_out)
             }
             unget_char(c);
             return ERROR_LEXICAL;
+        case STATE_STRING_OPEN:
+            if (c == '"') {
+                state = STATE_STRING_EMPTY;
+                break;
+            }
+            if (c == '\\') {
+                state = STATE_STRING_ESCAPE;
+                break;
+            }
+            if (c == '\n' || c == EOF) {
+                unget_char(c);
+                return ERROR_LEXICAL;
+            }
+            if (dstring_append_char(&buffer, c) != 0) {
+                return ERROR_INTERNAL;
+            }
+            state = STATE_STRING;
+            break;
+        case STATE_STRING_ESCAPE:
+            if (c == 'n') {
+                c = '\n';
+            } else if (c == 'r') {
+                c = '\r';
+            } else if (c == 't') {
+                c = '\t';
+            } else if (c != '\\' && c != '"') {
+                unget_char(c);
+                return ERROR_LEXICAL;
+            }
+            if (dstring_append_char(&buffer, c) != 0) {
+                return ERROR_INTERNAL;
+            }
+            state = STATE_STRING;
+            break;
+        case STATE_STRING:
+            if (c == '"') {
+                return make_string_token(token_out, TOK_STRING);
+            }
+            if (c == '\\') {
+                state = STATE_STRING_ESCAPE;
+                break;
+            }
+            if (c == '\n' || c == EOF) {
+                unget_char(c);
+                return ERROR_LEXICAL;
+            }
+            if (dstring_append_char(&buffer, c) != 0) {
+                return ERROR_INTERNAL;
+            }
+            break;
+        case STATE_STRING_EMPTY:
+            if (c == '"') {
+                state = STATE_ML_STRING;
+                break;
+            }
+            unget_char(c);
+            return make_string_token(token_out, TOK_STRING);
+        case STATE_ML_STRING:
+            if (c == '"') {
+                state = STATE_ML_QUOTE1;
+                break;
+            }
+            if (c == EOF) {
+                return ERROR_LEXICAL;
+            }
+            if (dstring_append_char(&buffer, c) != 0) {
+                return ERROR_INTERNAL;
+            }
+            break;
+        case STATE_ML_QUOTE1:
+            if (c == '"') {
+                state = STATE_ML_QUOTE2;
+                break;
+            }
+            if (c == EOF) {
+                return ERROR_LEXICAL;
+            }
+            if (dstring_append_char(&buffer, '"') != 0 || dstring_append_char(&buffer, c) != 0) {
+                return ERROR_INTERNAL;
+            }
+            state = STATE_ML_STRING;
+            break;
+        case STATE_ML_QUOTE2:
+            if (c == '"') {
+                return make_string_token(token_out, TOK_STRING);
+            }
+            if (c == EOF) {
+                return ERROR_LEXICAL;
+            }
+            if (dstring_append_char(&buffer, '"') != 0 || dstring_append_char(&buffer, '"') != 0 || dstring_append_char(&buffer, c) != 0) {
+                return ERROR_INTERNAL;
+            }
+            state = STATE_ML_STRING;
+            break;
         }
     }
 }
