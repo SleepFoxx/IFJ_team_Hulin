@@ -38,6 +38,7 @@ typedef enum {
     STATE_ML_STRING,
     STATE_ML_QUOTE1,
     STATE_ML_QUOTE2,
+    STATE_AT,
 } ScannerState;
 
 static const struct {
@@ -181,6 +182,15 @@ static int make_double_token(Token* out)
         return ERROR_LEXICAL;
     }
     return make_token(out, TOK_DOUBLE);
+}
+
+/* Make a token for the @main keyword */
+static int make_at_main_token(Token* out)
+{
+    if (strcmp(dstring_cstr(&buffer), "main") != 0) {
+        return ERROR_LEXICAL;
+    }
+    return make_token(out, TOK_AT_MAIN);
 }
 
 int scanner_next(Token* token_out)
@@ -350,6 +360,10 @@ int scanner_next(Token* token_out)
 
             case '"':
                 state = STATE_STRING_OPEN;
+                break;
+
+            case '@':
+                state = STATE_AT;
                 break;
 
             default:
@@ -622,6 +636,15 @@ int scanner_next(Token* token_out)
             }
             state = STATE_ML_STRING;
             break;
+        case STATE_AT:
+            if (isalnum(c) || c == '_') {
+                if (dstring_append_char(&buffer, c) != 0) {
+                    return ERROR_INTERNAL;
+                }
+                break;
+            }
+            unget_char(c);
+            return make_at_main_token(token_out);
         }
     }
 }
