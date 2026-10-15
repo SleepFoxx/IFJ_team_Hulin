@@ -73,6 +73,16 @@ static bool eol_required = false;
 static Token pushed_token;
 static bool has_pushed_token = false;
 
+static bool at_line_start = true;
+static int line_indent = 0;
+static bool tab_in_indent = false;
+static int logical_indent = 0;
+static int paren_depth = 0;
+
+static int* indent_stack = NULL;
+static size_t indent_count = 0;
+static size_t indent_capacity = 0;
+
 void token_free(Token* t)
 {
     free(t->str_value);
@@ -86,6 +96,12 @@ void scanner_init(FILE* input_file)
     eol_required = false;
     line_has_token = false;
     has_pushed_token = false;
+    at_line_start = true;
+    line_indent = 0;
+    tab_in_indent = false;
+    logical_indent = 0;
+    paren_depth = 0;
+    indent_count = 0;
 }
 
 void scanner_free(void)
@@ -98,6 +114,10 @@ void scanner_free(void)
         token_free(&pushed_token);
         has_pushed_token = false;
     }
+    free(indent_stack);
+    indent_stack = NULL;
+    indent_count = 0;
+    indent_capacity = 0;
     input = NULL;
 }
 
@@ -135,11 +155,33 @@ static void unget_char(int c)
     ungetc(c, input);
 }
 
+/* Returns the current indentation level */
+static int indent_top(void)
+{
+    return indent_count > 0 ? indent_stack[indent_count - 1] : 0;
+}
+
+/* Pushes a new indentation level onto the stack */
+static int indent_push(int level)
+{
+    if (indent_count == indent_capacity) {
+        size_t capacity = indent_capacity > 0 ? 2 * indent_capacity : 16;
+        int* p = realloc(indent_stack, capacity * sizeof(int));
+        if (p == NULL) {
+            return ERROR_INTERNAL;
+        }
+        indent_stack = p;
+        indent_capacity = capacity;
+    }
+    indent_stack[indent_count++] = level;
+    return 0;
+}
+
 /* Finished a token without a value */
 static int make_token(Token* out, TokenType type)
 {
     out->type = type;
-    if (type != TOK_NEWLINE && type != TOK_EOF) {
+    if (type != TOK_NEWLINE && type != TOK_EOF && type != TOK_INDENT && type != TOK_DEDENT) {
         line_has_token = true;
     }
     return 0;
@@ -225,13 +267,51 @@ int scanner_next(Token* token_out)
             if (eol_required && c != ' ' && c != '\t' && c != '\n' && c != EOF && c != '/') {
                 return ERROR_LEXICAL;
             }
+            if (at_line_start && c != ' ' && c != '\t' && c != '\n' && c != EOF && c != '/') {
+                if (tab_in_indent) {
+                    return ERROR_LEXICAL;
+                }
+                if (paren_depth > 0) {
+                    if (line_indent <= logical_indent) {
+                        return ERROR_LEXICAL;
+                    }
+                } else if (line_indent > indent_top()) {
+                    if (indent_push(line_indent) != 0) {
+                        return ERROR_INTERNAL;
+                    }
+                    unget_char(c);
+                    return make_token(token_out, TOK_INDENT);
+                } else if (line_indent < indent_top()) {
+                    indent_count--;
+                    if (line_indent > indent_top()) {
+                        return ERROR_LEXICAL;
+                    }
+                    unget_char(c);
+                    return make_token(token_out, TOK_DEDENT);
+                } else {
+                    logical_indent = line_indent;
+                }
+                at_line_start = false;
+            }
             switch (c) {
             case ' ':
-            case '\t':
+                if (at_line_start) {
+                    line_indent++;
+                }
                 break;
-
+            case '\t':
+                if (at_line_start) {
+                    tab_in_indent = true;
+                }
+                break;
             case '\n':
                 eol_required = false;
+                at_line_start = true;
+                line_indent = 0;
+                tab_in_indent = false;
+                if (paren_depth > 0) {
+                    break;
+                }
                 if (line_has_token) {
                     line_has_token = false;
                     token_out->line = line - 1;
@@ -239,10 +319,22 @@ int scanner_next(Token* token_out)
                 }
                 break;
             case EOF:
+                if (line_has_token) {
+                    line_has_token = false;
+                    return make_token(token_out, TOK_NEWLINE);
+                }
+                if (indent_count > 0) {
+                    indent_count--;
+                    return make_token(token_out, TOK_DEDENT);
+                }
                 return make_token(token_out, TOK_EOF);
             case '(':
+                paren_depth++;
                 return make_token(token_out, TOK_LPAR);
             case ')':
+                if (paren_depth > 0) {
+                    paren_depth--;
+                }
                 return make_token(token_out, TOK_RPAR);
             case '+':
                 return make_token(token_out, TOK_PLUS);
