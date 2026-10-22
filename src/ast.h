@@ -4,6 +4,8 @@
  * Description: header file for ast
  * Author: [Ronnie Rybárik] (xrybarr00)
  * Date: 10.10.2026
+ * AI: Prompt: "pomoz mi so zakladnym navrhom architektury hlavicky ast podla mojich specifikacii, dokladne mi vysvetli co je vhodne a co nie je, a preco. navrhni vylepsenia a zmeny ktore budu vhodne pre najjednoduchsie a najpraktickejsie pouzitie v projekte, specifikacie : 1. chcem jeden hlavny univerzalny uzol ktory bude podla typu uzlu menit svoj obsah cez union 2. chcem link listy pre prechadzanie uzlami namiesto dynamickych poli 3. chcem aby kazdy uzol mal informaciu o type a link na dalsi uzol 4. chcem aby kazdy uzol mal informaciu o riadku kde sa nachadza v zdrojovom kode 5. chcem aby kazdy uzol mal informaciu o svojom druhu 6. chcem konstruktory pre kazdy druh uzlu a jeden destruktor pre uvolnenie pamate"
+ *     Model: Claude Sonnet 5.5 medium effort
  */
 
 #ifndef AST_H
@@ -45,8 +47,9 @@ typedef enum {
     AST_TYPE_INT,
     AST_TYPE_DOUBLE,
     AST_TYPE_STRING,
-    AST_TYPE_UNIT, /* result of a relational operator */
-    AST_TYPE_BOOL
+    AST_TYPE_UNIT,
+    AST_TYPE_BOOL, /* result of a relational operator */
+    AST_TYPE_ANY /* for function parameters with no type specified */
 
 } AstType;
 
@@ -174,5 +177,38 @@ struct AstNode {
         } call;
     };
 };
+
+/* FUNCTIONS */
+
+AstNode* create_new_node(AstKind kind, int line);
+
+/* constructors for program structure */
+AstNode* create_program_node(AstNode* first_child, int line);
+AstNode* create_func_node(const char* name, AstNode* first_param, AstType return_type, bool is_main, AstNode* block, int line);
+AstNode* create_param_node(const char* name, AstType param_type, int line);
+AstNode* create_block_node(AstNode* first_statement, int line);
+
+/* constructors for expressions */
+AstNode* create_binary_node(AstOp op, AstNode* left, AstNode* right, int line);
+AstNode* create_unary_node(AstOp op, AstNode* operand, int line);
+AstNode* create_var_node(const char* name, int line);
+AstNode* create_int_lit_node(long long value, int line);
+AstNode* create_double_lit_node(double value, int line);
+AstNode* create_string_lit_node(const char* value, int line);
+AstNode* create_unit_lit_node(int line);
+AstNode* create_call_node(const char* name, AstNode* first_arg, int line);
+
+/* constructors for statements */
+AstNode* create_var_def_node(const char* name, bool is_mutable, AstType declared_type, AstNode* initial_value, int line);
+AstNode* create_assign_node(const char* name, AstNode* value, int line);
+AstNode* create_if_node(AstNode* condition, AstNode* then_branch, AstNode* else_branch, int line);
+AstNode* create_while_node(AstNode* condition, AstNode* body, int line);
+AstNode* create_return_node(AstNode* return_value, int line);
+
+/* helper */
+void append_node(AstNode* head, AstNode* new_node); /* head must not be NULL */
+
+/* destructor */
+void free_ast(AstNode* node);
 
 #endif
