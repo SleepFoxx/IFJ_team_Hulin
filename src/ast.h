@@ -4,7 +4,7 @@
  * Description: header file for ast
  * Author: [Ronnie Rybárik] (xrybarr00)
  * Date: 10.10.2026
-  * AI: Prompt: "pomoz mi so zakladnym navrhom architektury hlavicky ast podla mojich specifikacii, dokladne mi vysvetli co je vhodne a co nie je, a preco. navrhni vylepsenia a zmeny ktore budu vhodne pre najjednoduchsie a najpraktickejsie pouzitie v projekte, specifikacie : 1. chcem jeden hlavny univerzalny uzol ktory bude podla typu uzlu menit svoj obsah cez union 2. chcem link listy pre prechadzanie uzlami namiesto dynamickych poli 3. chcem aby kazdy uzol mal informaciu o type a link na dalsi uzol 4. chcem aby kazdy uzol mal informaciu o riadku kde sa nachadza v zdrojovom kode 5. chcem aby kazdy uzol mal informaciu o svojom druhu 6. chcem konstruktory pre kazdy druh uzlu a jeden destruktor pre uvolnenie pamate"
+ * AI: Prompt: "pomoz mi so zakladnym navrhom architektury hlavicky ast podla mojich specifikacii, dokladne mi vysvetli co je vhodne a co nie je, a preco. navrhni vylepsenia a zmeny ktore budu vhodne pre najjednoduchsie a najpraktickejsie pouzitie v projekte, specifikacie : 1. chcem jeden hlavny univerzalny uzol ktory bude podla typu uzlu menit svoj obsah cez union 2. chcem link listy pre prechadzanie uzlami namiesto dynamickych poli 3. chcem aby kazdy uzol mal informaciu o type a link na dalsi uzol 4. chcem aby kazdy uzol mal informaciu o riadku kde sa nachadza v zdrojovom kode 5. chcem aby kazdy uzol mal informaciu o svojom druhu 6. chcem konstruktory pre kazdy druh uzlu a jeden destruktor pre uvolnenie pamate"
  *     Model: Claude Sonnet 5.5 medium effort
  */
 
@@ -47,7 +47,7 @@ typedef enum {
     AST_TYPE_INT,
     AST_TYPE_DOUBLE,
     AST_TYPE_STRING,
-    AST_TYPE_UNIT, 
+    AST_TYPE_UNIT,
     AST_TYPE_BOOL, /* result of a relational operator */
     AST_TYPE_ANY /* for function parameters with no type specified */
 

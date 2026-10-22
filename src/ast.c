@@ -14,12 +14,14 @@
 
 #define ERROR_INTERNAL 99
 
-static void ast_internal_error(const char *message) {
+static void ast_internal_error(const char* message)
+{
     fprintf(stderr, "Internal error: %s\n", message);
     exit(ERROR_INTERNAL);
 }
 
-AstNode* create_new_node(AstKind kind, int line) {
+AstNode* create_new_node(AstKind kind, int line)
+{
     AstNode* node = calloc(1, sizeof(AstNode));
     if (!node) {
         ast_internal_error("Memory allocation failed for AST node.");
@@ -34,7 +36,8 @@ AstNode* create_new_node(AstKind kind, int line) {
 }
 
 /* constructors for program structure */
-AstNode* create_program_node(AstNode* first_child, int line) {
+AstNode* create_program_node(AstNode* first_child, int line)
+{
     AstNode* node = create_new_node(AST_PROGRAM, line);
 
     node->program.first_child = first_child;
@@ -42,7 +45,8 @@ AstNode* create_program_node(AstNode* first_child, int line) {
     return node;
 }
 
-AstNode* create_func_node(const char* name, AstNode* first_param, AstType return_type, bool is_main, AstNode* block, int line){
+AstNode* create_func_node(const char* name, AstNode* first_param, AstType return_type, bool is_main, AstNode* block, int line)
+{
     AstNode* node = create_new_node(AST_FUNC, line);
 
     node->func.name = strdup(name);
@@ -50,11 +54,12 @@ AstNode* create_func_node(const char* name, AstNode* first_param, AstType return
     node->func.return_type = return_type;
     node->func.is_main = is_main;
     node->func.block = block;
-    
+
     return node;
 }
 
-AstNode* create_param_node(const char* name, AstType param_type, int line) {
+AstNode* create_param_node(const char* name, AstType param_type, int line)
+{
     AstNode* node = create_new_node(AST_PARAM, line);
 
     node->param.name = strdup(name);
@@ -63,7 +68,8 @@ AstNode* create_param_node(const char* name, AstType param_type, int line) {
     return node;
 }
 
-AstNode* create_block_node(AstNode* first_statement, int line) {
+AstNode* create_block_node(AstNode* first_statement, int line)
+{
     AstNode* node = create_new_node(AST_BLOCK, line);
 
     node->block.first_statement = first_statement;
@@ -72,7 +78,8 @@ AstNode* create_block_node(AstNode* first_statement, int line) {
 }
 
 /* constructors for expressions */
-AstNode* create_binary_node(AstOp op, AstNode* left, AstNode* right, int line){
+AstNode* create_binary_node(AstOp op, AstNode* left, AstNode* right, int line)
+{
     AstNode* node = create_new_node(AST_BINARY, line);
 
     node->binary.op = op;
@@ -82,7 +89,8 @@ AstNode* create_binary_node(AstOp op, AstNode* left, AstNode* right, int line){
     return node;
 }
 
-AstNode* create_unary_node(AstOp op, AstNode* operand, int line){
+AstNode* create_unary_node(AstOp op, AstNode* operand, int line)
+{
     AstNode* node = create_new_node(AST_UNARY, line);
 
     node->unary.op = op;
@@ -91,7 +99,8 @@ AstNode* create_unary_node(AstOp op, AstNode* operand, int line){
     return node;
 }
 
-AstNode* create_var_node(const char* name, int line){
+AstNode* create_var_node(const char* name, int line)
+{
     AstNode* node = create_new_node(AST_VAR, line);
 
     node->var.name = strdup(name);
@@ -99,7 +108,8 @@ AstNode* create_var_node(const char* name, int line){
     return node;
 }
 
-AstNode* create_int_lit_node(long long value, int line){
+AstNode* create_int_lit_node(long long value, int line)
+{
     AstNode* node = create_new_node(AST_INT_LIT, line);
 
     node->int_lit.value = value;
@@ -108,7 +118,8 @@ AstNode* create_int_lit_node(long long value, int line){
     return node;
 }
 
-AstNode* create_double_lit_node(double value, int line){
+AstNode* create_double_lit_node(double value, int line)
+{
     AstNode* node = create_new_node(AST_DOUBLE_LIT, line);
 
     node->double_lit.value = value;
@@ -117,7 +128,8 @@ AstNode* create_double_lit_node(double value, int line){
     return node;
 }
 
-AstNode* create_string_lit_node(const char* value, int line){
+AstNode* create_string_lit_node(const char* value, int line)
+{
     AstNode* node = create_new_node(AST_STRING_LIT, line);
 
     node->string_lit.value = strdup(value);
@@ -126,7 +138,8 @@ AstNode* create_string_lit_node(const char* value, int line){
     return node;
 }
 
-AstNode* create_unit_lit_node(int line){
+AstNode* create_unit_lit_node(int line)
+{
     AstNode* node = create_new_node(AST_UNIT_LIT, line);
 
     node->type = AST_TYPE_UNIT;
@@ -134,7 +147,8 @@ AstNode* create_unit_lit_node(int line){
     return node;
 }
 
-AstNode* create_call_node(const char* name, AstNode* first_arg, int line){
+AstNode* create_call_node(const char* name, AstNode* first_arg, int line)
+{
     AstNode* node = create_new_node(AST_CALL, line);
 
     node->call.name = strdup(name);
@@ -144,7 +158,8 @@ AstNode* create_call_node(const char* name, AstNode* first_arg, int line){
 }
 
 /* constructors for statements */
-AstNode* create_var_def_node(const char* name, bool is_mutable, AstType declared_type, AstNode* initial_value, int line){
+AstNode* create_var_def_node(const char* name, bool is_mutable, AstType declared_type, AstNode* initial_value, int line)
+{
     AstNode* node = create_new_node(AST_VAR_DEF, line);
 
     node->var_def.name = strdup(name);
@@ -155,7 +170,8 @@ AstNode* create_var_def_node(const char* name, bool is_mutable, AstType declared
     return node;
 }
 
-AstNode* create_assign_node(const char* name, AstNode* value, int line){
+AstNode* create_assign_node(const char* name, AstNode* value, int line)
+{
     AstNode* node = create_new_node(AST_ASSIGN, line);
 
     node->assign.name = strdup(name);
@@ -164,7 +180,8 @@ AstNode* create_assign_node(const char* name, AstNode* value, int line){
     return node;
 }
 
-AstNode* create_if_node(AstNode* condition, AstNode* then_branch, AstNode* else_branch, int line){
+AstNode* create_if_node(AstNode* condition, AstNode* then_branch, AstNode* else_branch, int line)
+{
     AstNode* node = create_new_node(AST_IF, line);
 
     node->if_stmt.condition = condition;
@@ -174,7 +191,8 @@ AstNode* create_if_node(AstNode* condition, AstNode* then_branch, AstNode* else_
     return node;
 }
 
-AstNode* create_while_node(AstNode* condition, AstNode* body, int line){
+AstNode* create_while_node(AstNode* condition, AstNode* body, int line)
+{
     AstNode* node = create_new_node(AST_WHILE, line);
 
     node->while_stmt.condition = condition;
@@ -183,7 +201,8 @@ AstNode* create_while_node(AstNode* condition, AstNode* body, int line){
     return node;
 }
 
-AstNode* create_return_node(AstNode* return_value, int line){
+AstNode* create_return_node(AstNode* return_value, int line)
+{
     AstNode* node = create_new_node(AST_RETURN, line);
 
     node->return_stmt.return_value = return_value;
@@ -192,24 +211,26 @@ AstNode* create_return_node(AstNode* return_value, int line){
 }
 
 /* helper */
-void append_node(AstNode* head, AstNode* new_node){
-    while (head->next != NULL){
+void append_node(AstNode* head, AstNode* new_node)
+{
+    while (head->next != NULL) {
         head = head->next;
     }
     head->next = new_node;
 }
 
 /* destructor */
-void free_ast(AstNode* node){
-    while (node != NULL){
+void free_ast(AstNode* node)
+{
+    while (node != NULL) {
 
         AstNode* next = node->next;
 
-        switch (node->kind){
+        switch (node->kind) {
         case AST_PROGRAM:
             free_ast(node->program.first_child);
             break;
-        
+
         case AST_FUNC:
             free(node->func.name);
             free_ast(node->func.first_param);
@@ -279,12 +300,9 @@ void free_ast(AstNode* node){
             free(node->call.name);
             free_ast(node->call.first_arg);
             break;
-
         }
 
-    free(node);
-    node = next;
-
+        free(node);
+        node = next;
     }
-    
 }
