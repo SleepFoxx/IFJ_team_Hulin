@@ -1,7 +1,7 @@
 /*
  * Project: Implementation of a compiler for the IFJ26 language
  * File: symtable.h
- * Description: Symbol table implementation
+ * Description: Symbol table header file
  * Author: [Martin Synák] (xsynakm00)
  * Date: 08.10.2026
  */
