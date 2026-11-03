@@ -9,7 +9,6 @@
 #ifndef SYMTABLE_H
 #define SYMTABLE_H
 
-#include "hashtable.h"
 #include <stdbool.h>
 
 typedef enum {
@@ -51,20 +50,16 @@ typedef struct {
 
 } SymbolTableEntry;
 
-typedef struct {
-    HashTable* table;
-    int scope_level;
-    int max_scope_level;
-} symtable_t;
+typedef struct symtable_t symtable_t;
 
-symtable_t* symtable_init();
-void symtable_free(symtable_t* table);
+symtable_t* symtable_init(void);
+bool symtable_free(symtable_t* table);
 
-bool symtable_insert(symtable_t* table, const char* key, SymbolTableEntry data);
+int symtable_insert(symtable_t* table, const char* key, SymbolTableEntry data);
 
 SymbolTableEntry* symtable_lookup(symtable_t* table, const char* key);
 
-void scope_push(symtable_t* table);
-void scope_pop(symtable_t* table);
+bool scope_push(symtable_t* table);
+bool scope_pop(symtable_t* table);
 
 #endif

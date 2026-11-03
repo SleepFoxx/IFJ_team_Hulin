@@ -7,14 +7,132 @@
  */
 
 #include "symtable.h"
-#include "hashtable.h"
+#include "error.h"
 #include <stdlib.h>
 #include <string.h>
+
+typedef enum {
+    SLOT_EMPTY,
+    SLOT_TAKEN,
+    // SLOT_DELETED
+} SlotStatus;
+
+typedef struct {
+    char* key;
+    SymbolTableEntry data;
+    SlotStatus status;
+} Slot;
+
+typedef struct {
+    Slot* slots;
+    int capacity;
+    int size;
+} HashTable;
+
+typedef struct symtable_t {
+    HashTable* table;
+    int scope_level;
+    int max_scope_level;
+} symtable_t;
+
+/**
+ *  Hash function for keys using the djb2 algorithm.
+ */
+static unsigned long hash_key(const char* key)
+{
+    unsigned long hash = 5381;
+    int c;
+
+    while ((c = *key++) != '\0') {
+        hash = ((hash << 5) + hash) + c; /* hash * 33 + c */
+    }
+
+    return hash;
+}
+
+/**
+ *  Initializes a hash table with the specified initial capacity.
+ */
+bool init_hash_table(HashTable* hash_table, int initial_capacity)
+{
+    hash_table->slots = (Slot*)malloc(sizeof(Slot) * initial_capacity);
+    if (hash_table->slots == NULL) {
+        return false;
+    }
+
+    for (int i = 0; i < initial_capacity; i++) {
+        hash_table->slots[i].key = NULL;
+        hash_table->slots[i].status = SLOT_EMPTY;
+    }
+
+    hash_table->capacity = initial_capacity;
+    hash_table->size = 0;
+
+    return true;
+}
+
+/**
+ *  Resizes the hash table to double its current capacity.
+ */
+bool resize_hash_table(HashTable* hash_table)
+{
+    int new_capacity = hash_table->capacity * 2;
+
+    Slot* slots = (Slot*)malloc(sizeof(Slot) * new_capacity);
+    if (slots == NULL) {
+        return false;
+    }
+
+    // Initialize new slots
+    for (int i = 0; i < new_capacity; i++) {
+        slots[i].key = NULL;
+        slots[i].status = SLOT_EMPTY;
+    }
+
+    // Find taken slots
+    for (int i = 0; i < hash_table->capacity; i++) {
+        // if slot is taken, rehash and insert into new slots
+        if (hash_table->slots[i].status == SLOT_TAKEN) {
+            char* slot_key = hash_table->slots[i].key;
+            SymbolTableEntry slot_data = hash_table->slots[i].data;
+
+            unsigned long key_hash = hash_key((const char*)slot_key) % new_capacity;
+
+            while (slots[key_hash].status != SLOT_EMPTY) {
+                key_hash = (key_hash + 1) % new_capacity;
+            }
+
+            slots[key_hash].key = slot_key;
+            slots[key_hash].data = slot_data;
+            slots[key_hash].status = SLOT_TAKEN;
+        }
+    }
+
+    free(hash_table->slots);
+    hash_table->slots = slots;
+    hash_table->capacity = new_capacity;
+
+    return true;
+}
+
+/**
+ *  Frees the memory of hash table and its slots.
+ */
+static bool free_hash_table(HashTable* hash_table)
+{
+    for (int i = 0; i < hash_table->capacity; i++) {
+        if (hash_table->slots[i].status == SLOT_TAKEN) {
+            free(hash_table->slots[i].key);
+        }
+    }
+    free(hash_table->slots);
+    return true;
+}
 
 /**
  *  Initialize symbol table
  */
-symtable_t* symtable_init()
+symtable_t* symtable_init(void)
 {
     symtable_t* symtable = (symtable_t*)malloc(sizeof(symtable_t));
     if (symtable == NULL) {
@@ -47,20 +165,21 @@ symtable_t* symtable_init()
 /**
  * Free symtable
  */
-void symtable_free(symtable_t* symtable)
+bool symtable_free(symtable_t* symtable)
 {
     if (symtable == NULL) {
-        return;
+        return false;
     }
 
-    for (int i = 0; i < symtable->max_scope_level; i++) {
+    for (int i = symtable->max_scope_level - 1; i >= 0; i--) {
         free_hash_table(&symtable->table[i]);
     }
     free(symtable->table);
     free(symtable);
+    return true;
 }
 
-bool symtable_insert(symtable_t* symtable, const char* key, SymbolTableEntry data)
+int symtable_insert(symtable_t* symtable, const char* key, SymbolTableEntry data)
 {
     if (symtable == NULL || key == NULL) {
         return false;
@@ -70,25 +189,29 @@ bool symtable_insert(symtable_t* symtable, const char* key, SymbolTableEntry dat
 
     // if too full, resize table
     if ((float)current_symtable->size / current_symtable->capacity > 0.75) {
-        if (!resize_table(current_symtable)) {
+        if (!resize_hash_table(current_symtable)) {
             return false;
         }
     }
 
-    unsigned long key_hash = hash((unsigned char*)key) % current_symtable->capacity;
+    unsigned long key_hash = hash_key(key) % current_symtable->capacity;
 
     // if slot is already taken return
     while (current_symtable->slots[key_hash].status != SLOT_EMPTY) {
         if (current_symtable->slots[key_hash].status == SLOT_TAKEN && strcmp(current_symtable->slots[key_hash].key, key) == 0) {
-            return false;
+            return ERROR_REDEFINITION_SEMANTIC;
         }
         key_hash = (key_hash + 1) % current_symtable->capacity;
     }
 
-    current_symtable->slots[key_hash].key = strdup(key);
+
+    size_t key_length = strlen(key) + 1;
+    current_symtable->slots[key_hash].key = (char*)malloc(key_length);
     if (current_symtable->slots[key_hash].key == NULL) {
         return false;
     }
+    memcpy(current_symtable->slots[key_hash].key, key, key_length);
+    
     current_symtable->slots[key_hash].data = data;
     current_symtable->slots[key_hash].status = SLOT_TAKEN;
     current_symtable->size++;
@@ -103,7 +226,7 @@ SymbolTableEntry* symtable_lookup(symtable_t* symtable, const char* key)
 
     for (int i = symtable->scope_level; i >= 0; i--) {
         HashTable* current_symtable = &symtable->table[i];
-        unsigned long key_hash = hash((unsigned char*)key) % current_symtable->capacity;
+        unsigned long key_hash = hash_key(key) % current_symtable->capacity;
 
         // Loop throught to find slot with matching key
         while (current_symtable->slots[key_hash].status != SLOT_EMPTY) {
@@ -117,20 +240,20 @@ SymbolTableEntry* symtable_lookup(symtable_t* symtable, const char* key)
     return NULL;
 }
 
-void scope_push(symtable_t* symtable)
+bool scope_push(symtable_t* symtable)
 {
     if (symtable == NULL) {
-        return;
+        return false;
     }
 
     symtable->scope_level++;
     if (symtable->scope_level >= symtable->max_scope_level) {
         // Double the size and reallocate the table array
         int new_max_scope_level = symtable->max_scope_level * 2;
-        HashTable* new_table = (HashTable*)realloc(symtable->table, sizeof(HashTable) * new_max_scope_level);
+        HashTable* new_table = realloc(symtable->table, sizeof(HashTable) * new_max_scope_level);
         if (new_table == NULL) {
             symtable->scope_level--;
-            return;
+            return false;
         }
         symtable->table = new_table;
 
@@ -142,19 +265,21 @@ void scope_push(symtable_t* symtable)
                     free_hash_table(&symtable->table[j]);
                 }
                 symtable->scope_level--;
-                return;
+                return false;
             }
         }
         symtable->max_scope_level = new_max_scope_level;
     }
+    return true;
 }
 
-void scope_pop(symtable_t* symtable)
+bool scope_pop(symtable_t* symtable)
 {
-    if (symtable == NULL || symtable->scope_level < 0) {
-        return;
+    if (symtable == NULL || symtable->scope_level <= 0) {
+        return false;
     }
 
     free_hash_table(&symtable->table[symtable->scope_level]);
     symtable->scope_level--;
+    return true;
 }
