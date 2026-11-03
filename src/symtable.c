@@ -53,7 +53,7 @@ static unsigned long hash_key(const char* key)
 /**
  *  Initializes a hash table with the specified initial capacity.
  */
-bool init_hash_table(HashTable* hash_table, int initial_capacity)
+static bool init_hash_table(HashTable* hash_table, int initial_capacity)
 {
     hash_table->slots = (Slot*)malloc(sizeof(Slot) * initial_capacity);
     if (hash_table->slots == NULL) {
@@ -75,7 +75,7 @@ bool init_hash_table(HashTable* hash_table, int initial_capacity)
 /**
  *  Resizes the hash table to double its current capacity.
  */
-bool resize_hash_table(HashTable* hash_table)
+static bool resize_hash_table(HashTable* hash_table)
 {
     int new_capacity = hash_table->capacity * 2;
 
@@ -219,7 +219,7 @@ int symtable_insert(symtable_t* symtable, const char* key, SymbolTableEntry data
         free(current_symtable->slots[key_hash].key);
         return false;
     }
-    current_symtable->slots[key_hash].data = &data;
+    memcpy(current_symtable->slots[key_hash].data, &data, sizeof(SymbolTableEntry));
     current_symtable->slots[key_hash].status = SLOT_TAKEN;
     current_symtable->size++;
     return true;
