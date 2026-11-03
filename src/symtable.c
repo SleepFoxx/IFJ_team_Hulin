@@ -19,7 +19,7 @@ typedef enum {
 
 typedef struct {
     char* key;
-    SymbolTableEntry data;
+    SymbolTableEntry* data;
     SlotStatus status;
 } Slot;
 
@@ -62,6 +62,7 @@ bool init_hash_table(HashTable* hash_table, int initial_capacity)
 
     for (int i = 0; i < initial_capacity; i++) {
         hash_table->slots[i].key = NULL;
+        hash_table->slots[i].data = NULL;
         hash_table->slots[i].status = SLOT_EMPTY;
     }
 
@@ -86,6 +87,7 @@ bool resize_hash_table(HashTable* hash_table)
     // Initialize new slots
     for (int i = 0; i < new_capacity; i++) {
         slots[i].key = NULL;
+        slots[i].data = NULL;
         slots[i].status = SLOT_EMPTY;
     }
 
@@ -94,7 +96,7 @@ bool resize_hash_table(HashTable* hash_table)
         // if slot is taken, rehash and insert into new slots
         if (hash_table->slots[i].status == SLOT_TAKEN) {
             char* slot_key = hash_table->slots[i].key;
-            SymbolTableEntry slot_data = hash_table->slots[i].data;
+            SymbolTableEntry* slot_data = hash_table->slots[i].data;
 
             unsigned long key_hash = hash_key((const char*)slot_key) % new_capacity;
 
@@ -123,6 +125,7 @@ static bool free_hash_table(HashTable* hash_table)
     for (int i = 0; i < hash_table->capacity; i++) {
         if (hash_table->slots[i].status == SLOT_TAKEN) {
             free(hash_table->slots[i].key);
+            free(hash_table->slots[i].data);
         }
     }
     free(hash_table->slots);
@@ -205,13 +208,18 @@ int symtable_insert(symtable_t* symtable, const char* key, SymbolTableEntry data
     }
 
     size_t key_length = strlen(key) + 1;
-    current_symtable->slots[key_hash].key = (char*)malloc(key_length);
+    current_symtable->slots[key_hash].key = malloc(key_length);
     if (current_symtable->slots[key_hash].key == NULL) {
         return false;
     }
     memcpy(current_symtable->slots[key_hash].key, key, key_length);
 
-    current_symtable->slots[key_hash].data = data;
+    current_symtable->slots[key_hash].data = malloc(sizeof(SymbolTableEntry));
+    if (current_symtable->slots[key_hash].data == NULL) {
+        free(current_symtable->slots[key_hash].key);
+        return false;
+    }
+    current_symtable->slots[key_hash].data = &data;
     current_symtable->slots[key_hash].status = SLOT_TAKEN;
     current_symtable->size++;
     return true;
@@ -230,7 +238,7 @@ SymbolTableEntry* symtable_lookup(symtable_t* symtable, const char* key)
         // Loop throught to find slot with matching key
         while (current_symtable->slots[key_hash].status != SLOT_EMPTY) {
             if (current_symtable->slots[key_hash].status == SLOT_TAKEN && strcmp(current_symtable->slots[key_hash].key, key) == 0) {
-                return &current_symtable->slots[key_hash].data;
+                return current_symtable->slots[key_hash].data;
             }
             key_hash = (key_hash + 1) % current_symtable->capacity;
         }
