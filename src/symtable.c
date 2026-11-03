@@ -204,14 +204,13 @@ int symtable_insert(symtable_t* symtable, const char* key, SymbolTableEntry data
         key_hash = (key_hash + 1) % current_symtable->capacity;
     }
 
-
     size_t key_length = strlen(key) + 1;
     current_symtable->slots[key_hash].key = (char*)malloc(key_length);
     if (current_symtable->slots[key_hash].key == NULL) {
         return false;
     }
     memcpy(current_symtable->slots[key_hash].key, key, key_length);
-    
+
     current_symtable->slots[key_hash].data = data;
     current_symtable->slots[key_hash].status = SLOT_TAKEN;
     current_symtable->size++;
