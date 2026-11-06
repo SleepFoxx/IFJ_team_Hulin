@@ -7,12 +7,11 @@
  */
 
 #include "ast.h"
+#include "error.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#define ERROR_INTERNAL 99
 
 static void ast_internal_error(const char* message)
 {
