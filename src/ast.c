@@ -20,6 +20,18 @@ static void ast_internal_error(const char* message)
     exit(ERROR_INTERNAL);
 }
 
+/* strdup alternative for c17 */
+static void* mem_string(const char* str)
+{
+    size_t len = strlen(str) + 1;
+    char* copy = malloc(len);
+    if (!copy) {
+        ast_internal_error("Memory allocation failed for string copy.");
+    }
+    memcpy(copy, str, len);
+    return copy;
+}
+
 AstNode* create_new_node(AstKind kind, int line)
 {
     AstNode* node = calloc(1, sizeof(AstNode));
@@ -49,7 +61,7 @@ AstNode* create_func_node(const char* name, AstNode* first_param, AstType return
 {
     AstNode* node = create_new_node(AST_FUNC, line);
 
-    node->func.name = strdup(name);
+    node->func.name = mem_string(name);
     node->func.first_param = first_param;
     node->func.return_type = return_type;
     node->func.is_main = is_main;
@@ -62,7 +74,7 @@ AstNode* create_param_node(const char* name, AstType param_type, int line)
 {
     AstNode* node = create_new_node(AST_PARAM, line);
 
-    node->param.name = strdup(name);
+    node->param.name = mem_string(name);
     node->param.param_type = param_type;
 
     return node;
@@ -103,7 +115,7 @@ AstNode* create_var_node(const char* name, int line)
 {
     AstNode* node = create_new_node(AST_VAR, line);
 
-    node->var.name = strdup(name);
+    node->var.name = mem_string(name);
 
     return node;
 }
@@ -132,7 +144,7 @@ AstNode* create_string_lit_node(const char* value, int line)
 {
     AstNode* node = create_new_node(AST_STRING_LIT, line);
 
-    node->string_lit.value = strdup(value);
+    node->string_lit.value = mem_string(value);
     node->type = AST_TYPE_STRING;
 
     return node;
@@ -151,7 +163,7 @@ AstNode* create_call_node(const char* name, AstNode* first_arg, int line)
 {
     AstNode* node = create_new_node(AST_CALL, line);
 
-    node->call.name = strdup(name);
+    node->call.name = mem_string(name);
     node->call.first_arg = first_arg;
 
     return node;
@@ -162,7 +174,7 @@ AstNode* create_var_def_node(const char* name, bool is_mutable, AstType declared
 {
     AstNode* node = create_new_node(AST_VAR_DEF, line);
 
-    node->var_def.name = strdup(name);
+    node->var_def.name = mem_string(name);
     node->var_def.is_mutable = is_mutable;
     node->var_def.declared_type = declared_type;
     node->var_def.initial_value = initial_value;
@@ -174,7 +186,7 @@ AstNode* create_assign_node(const char* name, AstNode* value, int line)
 {
     AstNode* node = create_new_node(AST_ASSIGN, line);
 
-    node->assign.name = strdup(name);
+    node->assign.name = mem_string(name);
     node->assign.value = value;
 
     return node;
