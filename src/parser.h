@@ -12,10 +12,10 @@
 #include "ast.h"
 #include "token.h"
 
-typedef struct{
+typedef struct {
     Token current_token;
 } Parser;
 
-int parse_program(AstNode **out_ast);
+int parse_program(AstNode** out_ast);
 
 #endif
