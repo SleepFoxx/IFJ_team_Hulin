@@ -35,6 +35,13 @@ typedef struct {
     SymbolType type;
 } FuncParam;
 
+/**
+ *  Symtable entry structure
+ *
+ *  MEMORY:
+ *  Symbol table is not owner of pointer 'name' and 'codegen_name' and 'params'
+ *  So no function in symtable.c should free them, they should be freed by owner!
+ */
 typedef struct {
     char* name;
     char* codegen_name;
