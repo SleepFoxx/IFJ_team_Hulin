@@ -7,12 +7,11 @@
  */
 
 #include "ast.h"
+#include "error.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#define ERROR_INTERNAL 99
 
 static void ast_internal_error(const char* message)
 {
@@ -21,7 +20,7 @@ static void ast_internal_error(const char* message)
 }
 
 /* strdup alternative for c17 */
-static void* mem_string(const char* str)
+static char* mem_string(const char* str)
 {
     size_t len = strlen(str) + 1;
     char* copy = malloc(len);
