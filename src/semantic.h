@@ -10,7 +10,8 @@
 #define SEMANTIC_H
 
 #include "ast.h"
+#include "symtable.h"
 
-int semantic_analysis(AstNode* root);
+int semantic_analysis(AstNode* node, symtable_t* symtable);
 
 #endif
