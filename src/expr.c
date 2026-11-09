@@ -1,0 +1,252 @@
+/*
+ * Project: Implementation of a compiler for the IFJ26 language
+ * File: expr.c
+ * Description: Precedence expression parser
+ * Author: [Jakub Hulín] (xhulinj00)
+ * Date: 09.11.2026
+ */
+#include "expr.h"
+#include "error.h"
+#include "scanner.h"
+#include "stack.h"
+#include "token.h"
+
+#include <stdbool.h>
+
+/* AI Prompt: "Skontroluj spravnost precedencnej tabulky podla mojho dokumentu Book1.xlsx. Ak najdes nejaku nezrovnalost upozorni ma"
+ * Model: Claude Opus 5.5 medium effort
+ */
+static const char prec_table[PREC_COUNT][PREC_COUNT] = {
+    { '<', '>', '>', '>', '>', '>', '>', '>', '>', '>', '>', '<', '>', '<', '>' },
+    { '<', '>', '>', '<', '<', '>', '>', '>', '>', '>', '>', '<', '>', '<', '>' },
+    { '<', '>', '>', '<', '<', '>', '>', '>', '>', '>', '>', '<', '>', '<', '>' },
+    { '<', '>', '>', '>', '>', '>', '>', '>', '>', '>', '>', '<', '>', '<', '>' },
+    { '<', '>', '>', '>', '>', '>', '>', '>', '>', '>', '>', '<', '>', '<', '>' },
+    { '<', '<', '<', '<', '<', ' ', ' ', ' ', ' ', '>', '>', '<', '>', '<', '>' },
+    { '<', '<', '<', '<', '<', ' ', ' ', ' ', ' ', '>', '>', '<', '>', '<', '>' },
+    { '<', '<', '<', '<', '<', ' ', ' ', ' ', ' ', '>', '>', '<', '>', '<', '>' },
+    { '<', '<', '<', '<', '<', ' ', ' ', ' ', ' ', '>', '>', '<', '>', '<', '>' },
+    { '<', '<', '<', '<', '<', '<', '<', '<', '<', ' ', ' ', '<', '>', '<', '>' },
+    { '<', '<', '<', '<', '<', '<', '<', '<', '<', ' ', ' ', '<', '>', '<', '>' },
+    { '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '=', '<', ' ' },
+    { ' ', '>', '>', '>', '>', '>', '>', '>', '>', '>', '>', ' ', '>', ' ', '>' },
+    { ' ', '>', '>', '>', '>', '>', '>', '>', '>', '>', '>', ' ', '>', ' ', '>' },
+    { '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', ' ', '<', ' ' },
+};
+
+static PrecSymbol token_to_prec(const Token* token, bool after)
+{
+    switch (token->type) {
+    case TOK_PLUS:
+        return PREC_PLUS;
+    case TOK_MINUS:
+        return after ? PREC_MINUS : PREC_UMINUS;
+    case TOK_MUL:
+        return PREC_MUL;
+    case TOK_DIV:
+        return PREC_DIV;
+    case TOK_LT:
+        return PREC_LT;
+    case TOK_LE:
+        return PREC_LE;
+    case TOK_GT:
+        return PREC_GT;
+    case TOK_GE:
+        return PREC_GE;
+    case TOK_EQ:
+        return PREC_EQ;
+    case TOK_NEQ:
+        return PREC_NEQ;
+    case TOK_LPAR:
+        return PREC_LPAR;
+    case TOK_RPAR:
+        return PREC_RPAR;
+    case TOK_ID:
+    case TOK_INT:
+    case TOK_DOUBLE:
+    case TOK_STRING:
+        return PREC_ID;
+    default:
+        return PREC_DOLLAR;
+    }
+}
+
+/* Convert token to AST node */
+static AstNode* term_node(const Token* token)
+{
+    switch (token->type) {
+    case TOK_ID:
+        return create_var_node(token->str_value, token->line);
+    case TOK_INT:
+        return create_int_lit_node(token->int_value, token->line);
+    case TOK_DOUBLE:
+        return create_double_lit_node(token->double_value, token->line);
+    default:
+        return create_string_lit_node(token->str_value, token->line);
+    }
+}
+
+/* Move to the next token, return 0, ERROR_LEXICAL or ERROR_INTERNAL */
+static int advance(Parser* parser)
+{
+    token_free(&parser->current_token);
+    return scanner_next(&parser->current_token);
+}
+
+/* Free the AST node of count items */
+static void free_handle(StackItem* handle, int count)
+{
+    for (int i = 0; i < count; i++) {
+        free_ast(handle[i].node);
+    }
+}
+
+/* Binary op -> AST operation */
+static AstOp binary_op(PrecSymbol symbol)
+{
+    switch (symbol) {
+    case PREC_PLUS:
+        return AST_OP_ADD;
+    case PREC_MINUS:
+        return AST_OP_SUB;
+    case PREC_MUL:
+        return AST_OP_MUL;
+    case PREC_DIV:
+        return AST_OP_DIV;
+    case PREC_LT:
+        return AST_OP_LT;
+    case PREC_LE:
+        return AST_OP_LE;
+    case PREC_GT:
+        return AST_OP_GT;
+    case PREC_GE:
+        return AST_OP_GE;
+    case PREC_EQ:
+        return AST_OP_EQ;
+    default:
+        return AST_OP_NEQ;
+    }
+}
+
+/* True for + - * / < <= > >= == != (in a row in PrecSymbol) */
+static bool is_binary(PrecSymbol symbol)
+{
+    return symbol >= PREC_PLUS && symbol <= PREC_NEQ;
+}
+
+static int reduce(Stack* stack)
+{
+    StackItem h[3];
+    int count = 0;
+
+    while (stack_top(stack) != NULL && stack_top(stack)->kind != ITEM_HANDLE) {
+        StackItem item = stack_pop(stack);
+        if (count == 3) {
+            free_ast(item.node);
+            free_handle(h, count);
+            return ERROR_SYNTAX;
+        }
+        h[count++] = item;
+    }
+    if (stack_top(stack) == NULL) {
+        free_handle(h, count);
+        return ERROR_SYNTAX;
+    }
+    stack_pop(stack);
+
+    AstNode* result = NULL;
+    int line = 0;
+
+    if (count == 1 && h[0].kind == ITEM_TERM && h[0].sym == PREC_ID) {
+        result = h[0].node;
+        line = h[0].line;
+    } else if (count == 2 && h[1].kind == ITEM_TERM && h[1].sym == PREC_UMINUS && h[0].kind == ITEM_EXPR) {
+        result = create_unary_node(AST_OP_NEG, h[0].node, h[1].line);
+        line = h[1].line;
+    } else if (count == 2 && h[1].kind == ITEM_TERM && h[1].sym == PREC_LPAR && h[0].kind == ITEM_TERM && h[0].sym == PREC_RPAR) {
+        result = create_unit_lit_node(h[1].line);
+        line = h[1].line;
+    } else if (count == 3 && h[2].kind == ITEM_TERM && h[2].sym == PREC_LPAR && h[1].kind == ITEM_EXPR && h[0].kind == ITEM_TERM && h[0].sym == PREC_RPAR) {
+        result = h[1].node;
+        line = h[2].line;
+    } else if (count == 3 && h[2].kind == ITEM_EXPR && h[1].kind == ITEM_TERM && is_binary(h[1].sym) && h[0].kind == ITEM_EXPR) {
+        result = create_binary_node(binary_op(h[1].sym), h[2].node, h[0].node, h[1].line);
+        line = h[1].line;
+    } else {
+        free_handle(h, count);
+        return ERROR_SYNTAX;
+    }
+    return stack_push(stack, (StackItem) { .kind = ITEM_EXPR, .sym = PREC_DOLLAR, .node = result, .line = line });
+}
+
+static int expr_run(Parser* parser, AstNode* left, AstNode** out)
+{
+    Stack stack;
+    stack_init(&stack);
+    *out = NULL;
+
+    int err = stack_push(&stack, (StackItem) { .kind = ITEM_TERM, .sym = PREC_DOLLAR, .node = NULL, .line = 0 });
+    if (err == 0 && left != NULL) {
+        err = stack_push(&stack, (StackItem) { .kind = ITEM_EXPR, .sym = PREC_DOLLAR, .node = left, .line = left->line });
+    }
+    if (err != 0) {
+        free_ast(left);
+        stack_free(&stack);
+        return err;
+    }
+
+    bool after_operand = (left != NULL);
+
+    while (true) {
+        PrecSymbol a = token_to_prec(&parser->current_token, after_operand);
+        PrecSymbol b = stack_top_term(&stack)->sym;
+
+        if (a == PREC_DOLLAR && b == PREC_DOLLAR) {
+            if (stack.top == 2 && stack.items[1].kind == ITEM_EXPR) {
+                *out = stack.items[1].node;
+                stack.items[1].node = NULL;
+                stack_free(&stack);
+                return 0;
+            }
+            stack_free(&stack);
+            return ERROR_SYNTAX;
+        }
+
+        char rel = prec_table[b][a];
+        if (rel == '<' || rel == '=') {
+            if (rel == '<') {
+                err = stack_insert_handle(&stack);
+            }
+            if (err == 0) {
+                AstNode* node = (a == PREC_ID) ? term_node(&parser->current_token) : NULL;
+                err = stack_push(&stack, (StackItem) { .kind = ITEM_TERM, .sym = a, .node = node, .line = parser->current_token.line });
+                if (err != 0) {
+                    free_ast(node);
+                }
+            }
+            if (err == 0) {
+                after_operand = (a == PREC_ID || a == PREC_RPAR);
+                err = advance(parser);
+            }
+        } else if (rel == '>') {
+            err = reduce(&stack);
+        } else {
+            err = ERROR_SYNTAX;
+        }
+
+        if (err != 0) {
+            stack_free(&stack);
+            return err;
+        }
+    }
+}
+
+int expr_parse(Parser* parser, AstNode** out)
+{
+    return expr_run(parser, NULL, out);
+}
+
+int expr_parse_rest(Parser* parser, AstNode* left, AstNode** out)
+{
+    return expr_run(parser, left, out);
+}
