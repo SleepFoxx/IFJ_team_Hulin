@@ -11,6 +11,7 @@
 #include "parser.h"
 #include "ast.h"
 #include "error.h"
+#include "expr.h"
 #include "scanner.h"
 #include "token.h"
 
@@ -90,27 +91,6 @@ static int parse_func_def(Parser* p, AstNode** out_func_def);
 static int parse_param_list(Parser* p, AstNode** out_param_list);
 static int parse_type(Parser* p, AstType* out_type);
 static int parse_func_body(Parser* p, AstNode** out_func_body);
-
-/* temporary placeholder functions for the precedence parser */
-static int parse_expr(Parser* p, AstNode** out)
-{
-    (void)p;
-    *out = NULL;
-    return ERROR_SYNTAX;
-}
-static int parse_expr_nonid(Parser* p, AstNode** out)
-{
-    (void)p;
-    *out = NULL;
-    return ERROR_SYNTAX;
-}
-static int parse_expr_rest(Parser* p, AstNode* left, AstNode** out)
-{
-    (void)p;
-    free_ast(left);
-    *out = NULL;
-    return ERROR_SYNTAX;
-}
 
 /* <program> -> TOK_KW_IMPORT TOK_ID(ifj26) TOK_DOT TOK_MUL TOK_NEWLINE <func_list> TOK_EOF */
 int parse_program(AstNode** out_ast)
@@ -490,7 +470,7 @@ static int parse_stmt(Parser* p, AstNode** out_stmt)
         return parse_id_stmt(p, out_stmt);
     default: {
         AstNode* expr_nonid = NULL;
-        int err = parse_expr_nonid(p, &expr_nonid);
+        int err = expr_parse(p, &expr_nonid);
         if (err != 0) {
             free_ast(expr_nonid);
             return err;
@@ -628,7 +608,7 @@ static int parse_if_stmt(Parser* p, AstNode** out_if_stmt)
         return err;
     }
 
-    err = parse_expr(p, &condition);
+    err = expr_parse(p, &condition);
     if (err != 0) {
         free_ast(condition);
         return err;
@@ -679,7 +659,7 @@ static int parse_while_stmt(Parser* p, AstNode** out_while_stmt)
         return err;
     }
 
-    err = parse_expr(p, &condition);
+    err = expr_parse(p, &condition);
     if (err != 0) {
         free_ast(condition);
         return err;
@@ -762,7 +742,7 @@ static int parse_id_stmt(Parser* p, AstNode** out_id_stmt)
 static int parse_expr_or_call(Parser* p, AstNode** out_expr_or_call)
 {
     if (p->current_token.type != TOK_ID) {
-        return parse_expr_nonid(p, out_expr_or_call);
+        return expr_parse(p, out_expr_or_call);
     }
 
     int err;
@@ -821,7 +801,7 @@ static int parse_call_or_rest(Parser* p, const char* name, int line, AstNode** o
 
     /* <expr_rest>: (with ε) , precedence parser takes over */
     AstNode* var_node = create_var_node(name, line);
-    return parse_expr_rest(p, var_node, out_call_or_rest);
+    return expr_parse_rest(p, var_node, out_call_or_rest);
 }
 
 /* <arg_list> -> <arg> <arg_tail> */
