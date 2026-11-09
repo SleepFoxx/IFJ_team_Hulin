@@ -69,7 +69,7 @@ StackItem* stack_top_term(Stack* stack)
 int stack_insert_handle(Stack* stack)
 {
     int pos = stack->top;
-    while (pos > 0 && stack->items[pos-1].kind != ITEM_TERM) {
+    while (pos > 0 && stack->items[pos - 1].kind != ITEM_TERM) {
         pos--;
     }
     if (stack_grow(stack) != 0) {
