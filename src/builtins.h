@@ -9,9 +9,9 @@
 #ifndef BUILTINS_H
 #define BUILTINS_H
 
-#include "ast.h"
 
 void generate_builtin_print(void);
+void generate_builtin_read_line(void);
 
 
 #endif

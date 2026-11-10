@@ -21,3 +21,24 @@ void generate_builtin_print(void) {
         "RETURN\n"
     );
 }
+
+void generate_builtin_read_line(void) {
+    printf(
+        "LABEL __builtin_read_line\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@val\n"
+        "READ LF@val string\n"
+        "DEFVAR LF@type\n"
+        "TYPE LF@type LF@val\n"
+        "JUMPIFEQ __builtin_read_line_empty LF@type string@nil\n"
+        "PUSHS LF@val\n"
+        "POPFRAME\n"
+        "RETURN\n"
+
+        "LABEL __builtin_read_line_empty\n"
+        "PUSHS string@\n"
+        "POPFRAME\n"
+        "RETURN"
+    );
+}
