@@ -10,10 +10,6 @@
 #define BUILTINS_H
 
 
-void generate_builtin_print(void);
-void generate_builtin_read_line(void);
-void generate_builtin_read_int(void);
-void generate_builtin_read_double(void);
-
+void generate_builtin_function_definitons(void);
 
 #endif

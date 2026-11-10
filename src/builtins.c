@@ -9,7 +9,7 @@
 #include "builtins.h"
 #include <stdio.h>
 
-void generate_builtin_print(void) {
+static void generate_builtin_print(void) {
     printf(
         "LABEL __builtin_print\n"
         "CREATEFRAME\n"
@@ -22,7 +22,7 @@ void generate_builtin_print(void) {
     );
 }
 
-void generate_builtin_read_line(void) {
+static void generate_builtin_read_line(void) {
     printf(
         "LABEL __builtin_read_line\n"
         "CREATEFRAME\n"
@@ -43,7 +43,7 @@ void generate_builtin_read_line(void) {
     );
 }
 
-void generate_builtin_read_int(void) {
+static void generate_builtin_read_int(void) {
     printf(
         "LABEL __builtin_read_int\n"
         "CREATEFRAME\n"
@@ -64,7 +64,7 @@ void generate_builtin_read_int(void) {
     );
 }
 
-void generate_builtin_read_double(void) {
+static void generate_builtin_read_double(void) {
     printf(
         "LABEL __builtin_read_double\n"
         "CREATEFRAME\n"
@@ -80,6 +80,47 @@ void generate_builtin_read_double(void) {
 
         "LABEL __builtin_read_double_error\n"
         "PUSHS float@0x0p+0\n"
+        "POPFRAME\n"
+        "RETURN\n"
+    );
+}
+
+static void generate_builtin_to_str_int(void) {
+    printf(
+        "LABEL __builtin_to_str_int\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@val\n"
+        "POPS LF@val\n"
+        "DEFVAR LF@res\n"
+        "INT2STR LF@res LF@val\n"
+        "PUSHS LF@res\n"
+        "POPFRAME\n"
+        "RETURN\n"
+    );
+}
+
+static void generate_builtin_to_str_double(void) {
+    printf(
+        "LABEL __builtin_to_str_double\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@val\n"
+        "POPS LF@val\n"
+        "DEFVAR LF@res\n"
+        "FLOAT2STR LF@res LF@val\n"
+        "PUSHS LF@res\n"
+        "POPFRAME\n"
+        "RETURN\n"
+    );
+}
+
+static void generate_builtin_to_str_unit(void) {
+    printf(
+        "LABEL __builtin_to_str_unit\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "PUSHS string@()\n"
         "POPFRAME\n"
         "RETURN\n"
     );
