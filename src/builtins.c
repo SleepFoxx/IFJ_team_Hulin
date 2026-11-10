@@ -63,3 +63,24 @@ void generate_builtin_read_int(void) {
         "RETURN\n"
     );
 }
+
+void generate_builtin_read_double(void) {
+    printf(
+        "LABEL __builtin_read_double\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@val\n"
+        "READ LF@val double\n"
+        "DEFVAR LF@type\n"
+        "TYPE LF@type LF@val\n"
+        "JUMPIFEQ __builtin_read_double_error LF@type string@nil\n"
+        "PUSHS LF@val\n"
+        "POPFRAME\n"
+        "RETURN\n"
+
+        "LABEL __builtin_read_double_error\n"
+        "PUSHS float@0x0p+0\n"
+        "POPFRAME\n"
+        "RETURN\n"
+    );
+}
