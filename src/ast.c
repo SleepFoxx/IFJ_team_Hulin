@@ -76,6 +76,11 @@ AstNode* create_param_node(const char* name, AstType param_type, int line)
     node->param.name = mem_string(name);
     node->param.param_type = param_type;
 
+    //Default Codegen metadata values
+    node->param.is_global = false;
+    node->param.local_id = -1;
+    node->param.scope_level = 0;
+
     return node;
 }
 
@@ -115,6 +120,10 @@ AstNode* create_var_node(const char* name, int line)
     AstNode* node = create_new_node(AST_VAR, line);
 
     node->var.name = mem_string(name);
+    //Default Codegen metadata values
+    node->var.is_global = false;
+    node->var.local_id = -1;
+    node->var.scope_level = 0;
 
     return node;
 }
@@ -178,6 +187,11 @@ AstNode* create_var_def_node(const char* name, bool is_mutable, AstType declared
     node->var_def.declared_type = declared_type;
     node->var_def.initial_value = initial_value;
 
+    //Default Codegen metadata values
+    node->var_def.is_global = false;
+    node->var_def.local_id = -1;
+    node->var_def.scope_level = 0;
+
     return node;
 }
 
@@ -187,6 +201,11 @@ AstNode* create_assign_node(const char* name, AstNode* value, int line)
 
     node->assign.name = mem_string(name);
     node->assign.value = value;
+
+    //Default Codegen metadata values
+    node->assign.is_global = false;
+    node->assign.local_id = -1;
+    node->assign.scope_level = 0;
 
     return node;
 }
