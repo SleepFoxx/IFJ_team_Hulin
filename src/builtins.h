@@ -12,6 +12,7 @@
 
 void generate_builtin_print(void);
 void generate_builtin_read_line(void);
+void generate_builtin_read_int(void);
 
 
 #endif

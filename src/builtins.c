@@ -39,6 +39,27 @@ void generate_builtin_read_line(void) {
         "LABEL __builtin_read_line_empty\n"
         "PUSHS string@\n"
         "POPFRAME\n"
-        "RETURN"
+        "RETURN\n"
+    );
+}
+
+void generate_builtin_read_int(void) {
+    printf(
+        "LABEL __builtin_read_int\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@val\n"
+        "READ LF@val int\n"
+        "DEFVAR LF@type\n"
+        "TYPE LF@type LF@val\n"
+        "JUMPIFEQ __builtin_read_int_error LF@type string@nil\n"
+        "PUSHS LF@val\n"
+        "POPFRAME\n"
+        "RETURN\n"
+
+        "LABEL __builtin_read_int_error\n"
+        "PUSHS int@0\n"
+        "POPFRAME\n"
+        "RETURN\n"
     );
 }
