@@ -9,15 +9,8 @@
 #ifndef SYMTABLE_H
 #define SYMTABLE_H
 
+#include "ast.h"
 #include <stdbool.h>
-
-typedef enum {
-    TYPE_INT,
-    TYPE_DOUBLE,
-    TYPE_STRING,
-    TYPE_UNIT,
-    TYPE_UNKNOWN
-} SymbolType;
 
 typedef enum {
     KIND_VARIABLE,
@@ -32,7 +25,7 @@ typedef enum {
 
 typedef struct {
     char* name;
-    SymbolType type;
+    AstType type;
 } FuncParam;
 
 /**
@@ -45,12 +38,13 @@ typedef struct {
 typedef struct {
     char* name;
     char* codegen_name;
-    SymbolType type;
+    AstType type;
     SymbolKind kind;
     Mutability mutability;
 
     int param_count;
     FuncParam* params;
+    AstType return_type;
 
     bool is_defined;
     bool is_used;
