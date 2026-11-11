@@ -9,6 +9,5 @@
 #ifndef BUILTINS_H
 #define BUILTINS_H
 
-
 void generate_builtin_function_definitions(void);
 #endif

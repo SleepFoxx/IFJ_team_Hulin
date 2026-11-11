@@ -22,7 +22,8 @@ static void generate_builtin_substr(void);
 static void generate_builtin_ord(void);
 static void generate_builtin_chr(void);
 
-void generate_builtin_function_definitions(void) {
+void generate_builtin_function_definitions(void)
+{
     generate_builtin_print();
     generate_builtin_read_line();
     generate_builtin_read_int();
@@ -37,9 +38,8 @@ void generate_builtin_function_definitions(void) {
     generate_builtin_chr();
 }
 
-
-
-static void generate_builtin_print(void) {
+static void generate_builtin_print(void)
+{
     printf(
         "LABEL __builtin_print\n"
         "CREATEFRAME\n"
@@ -48,11 +48,11 @@ static void generate_builtin_print(void) {
         "POPS LF@val\n"
         "WRITE LF@val\n"
         "POPFRAME\n"
-        "RETURN\n"
-    );
+        "RETURN\n");
 }
 
-static void generate_builtin_read_line(void) {
+static void generate_builtin_read_line(void)
+{
     printf(
         "LABEL __builtin_read_line\n"
         "CREATEFRAME\n"
@@ -69,11 +69,11 @@ static void generate_builtin_read_line(void) {
         "LABEL __builtin_read_line_empty\n"
         "PUSHS string@\n"
         "POPFRAME\n"
-        "RETURN\n"
-    );
+        "RETURN\n");
 }
 
-static void generate_builtin_read_int(void) {
+static void generate_builtin_read_int(void)
+{
     printf(
         "LABEL __builtin_read_int\n"
         "CREATEFRAME\n"
@@ -90,11 +90,11 @@ static void generate_builtin_read_int(void) {
         "LABEL __builtin_read_int_error\n"
         "PUSHS int@0\n"
         "POPFRAME\n"
-        "RETURN\n"
-    );
+        "RETURN\n");
 }
 
-static void generate_builtin_read_double(void) {
+static void generate_builtin_read_double(void)
+{
     printf(
         "LABEL __builtin_read_double\n"
         "CREATEFRAME\n"
@@ -111,11 +111,11 @@ static void generate_builtin_read_double(void) {
         "LABEL __builtin_read_double_error\n"
         "PUSHS float@0x0p+0\n"
         "POPFRAME\n"
-        "RETURN\n"
-    );
+        "RETURN\n");
 }
 
-static void generate_builtin_to_str_int(void) {
+static void generate_builtin_to_str_int(void)
+{
     printf(
         "LABEL __builtin_to_str_int\n"
         "CREATEFRAME\n"
@@ -126,11 +126,11 @@ static void generate_builtin_to_str_int(void) {
         "INT2STR LF@res LF@val\n"
         "PUSHS LF@res\n"
         "POPFRAME\n"
-        "RETURN\n"
-    );
+        "RETURN\n");
 }
 
-static void generate_builtin_to_str_double(void) {
+static void generate_builtin_to_str_double(void)
+{
     printf(
         "LABEL __builtin_to_str_double\n"
         "CREATEFRAME\n"
@@ -141,22 +141,22 @@ static void generate_builtin_to_str_double(void) {
         "FLOAT2STR LF@res LF@val\n"
         "PUSHS LF@res\n"
         "POPFRAME\n"
-        "RETURN\n"
-    );
+        "RETURN\n");
 }
 
-static void generate_builtin_to_str_unit(void) {
+static void generate_builtin_to_str_unit(void)
+{
     printf(
         "LABEL __builtin_to_str_unit\n"
         "CREATEFRAME\n"
         "PUSHFRAME\n"
         "PUSHS string@()\n"
         "POPFRAME\n"
-        "RETURN\n"
-    );
+        "RETURN\n");
 }
 
-static void generate_builtin_to_int(void) {
+static void generate_builtin_to_int(void)
+{
     printf(
         "LABEL __builtin_to_int\n"
         "CREATEFRAME\n"
@@ -167,11 +167,11 @@ static void generate_builtin_to_int(void) {
         "FLOAT2INT LF@res LF@val\n"
         "PUSHS LF@res\n"
         "POPFRAME\n"
-        "RETURN\n"
-    );
+        "RETURN\n");
 }
 
-static void generate_builtin_str_length(void) {
+static void generate_builtin_str_length(void)
+{
     printf(
         "LABEL __builtin_str_length\n"
         "CREATEFRAME\n"
@@ -182,11 +182,11 @@ static void generate_builtin_str_length(void) {
         "STRLEN LF@res LF@val\n"
         "PUSHS LF@res\n"
         "POPFRAME\n"
-        "RETURN\n"
-    );
+        "RETURN\n");
 }
 
-static void generate_builtin_substr(void) {
+static void generate_builtin_substr(void)
+{
     printf(
         "LABEL __builtin_substr\n"
         "CREATEFRAME\n"
@@ -241,11 +241,11 @@ static void generate_builtin_substr(void) {
         "RETURN\n"
 
         "LABEL __builtin_substr_error\n"
-        "EXIT int@40\n"
-    );
+        "EXIT int@40\n");
 }
 
-static void generate_builtin_ord(void) {
+static void generate_builtin_ord(void)
+{
     printf(
         "LABEL __builtin_ord\n"
         "CREATEFRAME\n"
@@ -275,11 +275,11 @@ static void generate_builtin_ord(void) {
         "LABEL __builtin_ord_error\n"
         "PUSHS int@-1\n"
         "POPFRAME\n"
-        "RETURN\n"
-    );
+        "RETURN\n");
 }
 
-static void generate_builtin_chr(void) {
+static void generate_builtin_chr(void)
+{
     printf(
         "LABEL __builtin_chr\n"
         "CREATEFRAME\n"
@@ -295,6 +295,5 @@ static void generate_builtin_chr(void) {
         "PUSHS LF@res\n"
 
         "POPFRAME\n"
-        "RETURN\n"
-    );
+        "RETURN\n");
 }
