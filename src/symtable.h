@@ -37,15 +37,17 @@ typedef struct {
  */
 typedef struct {
     char* name;
-    char* codegen_name;
+
     AstType type;
     SymbolKind kind;
     Mutability mutability;
 
     int param_count;
     FuncParam* params;
-    AstType return_type;
 
+    bool is_analyzed;
+    bool is_analyzing;
+    AstNode* ast_node;
     bool is_defined;
     bool is_used;
 
