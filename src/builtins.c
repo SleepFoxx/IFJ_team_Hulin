@@ -214,3 +214,57 @@ static void generate_builtin_substr(void) {
         "EXIT int@40\n"
     );
 }
+
+static void generate_builtin_ord(void) {
+    printf(
+        "LABEL __builtin_ord\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+
+        "DEFVAR LF@index\n"
+        "POPS LF@index\n"
+        "DEFVAR LF@str\n"
+        "POPS LF@str\n"
+
+        "DEFVAR LF@is_less\n"
+        "LT LF@is_less LF@index int@0\n"
+        "JUMPIFEQ __builtin_ord_error LF@is_less bool@true\n"
+
+        "DEFVAR LF@strlen\n"
+        "STRLEN LF@strlen LF@str\n"
+        "LT LF@is_less LF@index LF@strlen\n"
+        "JUMPIFNEQ __builtin_ord_error LF@is_less bool@true\n"
+
+        "DEFVAR LF@res\n"
+
+        "STRI2INT LF@res LF@str LF@index\n"
+        "PUSHS LF@res\n"
+        "POPFRAME\n"
+        "RETURN\n"
+
+        "LABEL __builtin_ord_error\n"
+        "PUSHS int@-1\n"
+        "POPFRAME\n"
+        "RETURN\n"
+    );
+}
+
+static void generate_builtin_chr(void) {
+    printf(
+        "LABEL __builtin_chr\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+
+        "DEFVAR LF@code\n"
+        "POPS LF@code\n"
+
+        "DEFVAR LF@res\n"
+
+        "INT2CHAR LF@res LF@code\n"
+
+        "PUSHS LF@res\n"
+
+        "POPFRAME\n"
+        "RETURN\n"
+    );
+}
