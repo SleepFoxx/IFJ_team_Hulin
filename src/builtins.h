@@ -10,6 +10,5 @@
 #define BUILTINS_H
 
 
-void generate_builtin_function_definitons(void);
-
+void generate_builtin_function_definitions(void);
 #endif

@@ -9,6 +9,36 @@
 #include "builtins.h"
 #include <stdio.h>
 
+static void generate_builtin_print(void);
+static void generate_builtin_read_line(void);
+static void generate_builtin_read_int(void);
+static void generate_builtin_read_double(void);
+static void generate_builtin_to_str_int(void);
+static void generate_builtin_to_str_double(void);
+static void generate_builtin_to_str_unit(void);
+static void generate_builtin_to_int(void);
+static void generate_builtin_str_length(void);
+static void generate_builtin_substr(void);
+static void generate_builtin_ord(void);
+static void generate_builtin_chr(void);
+
+void generate_builtin_function_definitions(void) {
+    generate_builtin_print();
+    generate_builtin_read_line();
+    generate_builtin_read_int();
+    generate_builtin_read_double();
+    generate_builtin_to_str_int();
+    generate_builtin_to_str_double();
+    generate_builtin_to_str_unit();
+    generate_builtin_to_int();
+    generate_builtin_str_length();
+    generate_builtin_substr();
+    generate_builtin_ord();
+    generate_builtin_chr();
+}
+
+
+
 static void generate_builtin_print(void) {
     printf(
         "LABEL __builtin_print\n"
