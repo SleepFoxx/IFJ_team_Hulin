@@ -125,3 +125,92 @@ static void generate_builtin_to_str_unit(void) {
         "RETURN\n"
     );
 }
+
+static void generate_builtin_to_int(void) {
+    printf(
+        "LABEL __builtin_to_int\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@val\n"
+        "POPS LF@val\n"
+        "DEFVAR LF@res\n"
+        "FLOAT2INT LF@res LF@val\n"
+        "PUSHS LF@res\n"
+        "POPFRAME\n"
+        "RETURN\n"
+    );
+}
+
+static void generate_builtin_str_length(void) {
+    printf(
+        "LABEL __builtin_str_length\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@val\n"
+        "POPS LF@val\n"
+        "DEFVAR LF@res\n"
+        "STRLEN LF@res LF@val\n"
+        "PUSHS LF@res\n"
+        "POPFRAME\n"
+        "RETURN\n"
+    );
+}
+
+static void generate_builtin_substr(void) {
+    printf(
+        "LABEL __builtin_substr\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@end\n"
+        "POPS LF@end\n"
+
+        "DEFVAR LF@is_less\n"
+        "LT LF@is_less LF@end int@0\n"
+        "JUMPIFEQ __builtin_substr_error LF@is_less bool@true\n"
+
+        "DEFVAR LF@start\n"
+        "POPS LF@start\n"
+
+        "LT LF@is_less LF@start int@0\n"
+        "JUMPIFEQ __builtin_substr_error LF@is_less bool@true\n"
+
+        "LT LF@is_less LF@end LF@start\n"
+        "JUMPIFEQ __builtin_substr_error LF@is_less bool@true\n"
+
+        "DEFVAR LF@str\n"
+        "POPS LF@str\n"
+        "DEFVAR LF@strlen\n"
+        "STRLEN LF@strlen LF@str\n"
+
+        "DEFVAR LF@is_equal\n"
+        "DEFVAR LF@is_less_equal\n"
+        "LT LF@is_less LF@strlen LF@start\n"
+        "EQ LF@is_equal LF@strlen LF@start\n"
+        "OR LF@is_less_equal LF@is_less LF@is_equal\n"
+        "JUMPIFEQ __builtin_substr_error LF@is_less_equal bool@true\n"
+
+        "LT LF@is_less LF@strlen LF@end\n"
+        "JUMPIFEQ __builtin_substr_error LF@is_less bool@true\n"
+
+        "DEFVAR LF@res\n"
+        "MOVE LF@res string@\n"
+        "DEFVAR LF@char\n"
+        "DEFVAR LF@is_end\n"
+
+        "LABEL __builtin_substr_loop\n"
+        "EQ LF@is_end LF@start LF@end\n"
+        "JUMPIFEQ __builtin_substr_end LF@is_end bool@true\n"
+        "GETCHAR LF@char LF@str LF@start\n"
+        "CONCAT LF@res LF@res LF@char\n"
+        "ADD LF@start LF@start int@1\n"
+        "JUMP __builtin_substr_loop\n"
+
+        "LABEL __builtin_substr_end\n"
+        "PUSHS LF@res\n"
+        "POPFRAME\n"
+        "RETURN\n"
+
+        "LABEL __builtin_substr_error\n"
+        "EXIT int@40\n"
+    );
+}
