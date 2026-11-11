@@ -12,10 +12,9 @@
 #include "error.h"
 #include "symtable.h"
 
-
 static bool is_type_compatible(AstType expected, AstType actual)
 {
-    if(expected == AST_TYPE_ANY) {
+    if (expected == AST_TYPE_ANY) {
         return true;
     }
     if (expected == AST_TYPE_DOUBLE && actual == AST_TYPE_INT) {
@@ -24,13 +23,13 @@ static bool is_type_compatible(AstType expected, AstType actual)
     return expected == actual;
 }
 
-static void builtin_functions(symtable_t* symtable){
+static void builtin_functions(symtable_t* symtable)
+{
 
     SymbolTableEntry entry = { 0 };
     entry.kind = KIND_FUNCTION;
     entry.mutability = IMMUTABLE;
     entry.is_defined = true;
-
 
     // print
     entry.name = "print";
@@ -102,22 +101,23 @@ static void builtin_functions(symtable_t* symtable){
     symtable_insert(symtable, entry.name, entry);
 }
 
-static bool branch_returns(AstNode* node){
-    if(node == NULL) {
+static bool branch_returns(AstNode* node)
+{
+    if (node == NULL) {
         return false;
     }
 
-    if(node->kind == AST_RETURN) {
+    if (node->kind == AST_RETURN) {
         return true;
     }
 
-    if(node->kind == AST_IF) {
+    if (node->kind == AST_IF) {
         return branch_returns(node->if_stmt.then_branch) && branch_returns(node->if_stmt.else_branch);
     }
-    
-    if(node->kind == AST_BLOCK) {
+
+    if (node->kind == AST_BLOCK) {
         AstNode* statement = node->block.first_statement;
-        while(statement->next != NULL) {
+        while (statement->next != NULL) {
             statement = statement->next;
         }
         return branch_returns(statement);
@@ -155,7 +155,6 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
                     main_func = child;
                 }
 
-
                 SymbolTableEntry func_entry = { 0 };
                 func_entry.name = child->func.name;
                 func_entry.type = child->func.return_type;
@@ -183,17 +182,16 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
             child = child->next;
         }
 
-
-        if(main_cnt == 0) {
+        if (main_cnt == 0) {
             return ERROR_UNDEFINED_SEMANTIC;
-        } 
-        if(main_cnt > 1) {
+        }
+        if (main_cnt > 1) {
             return ERROR_REDEFINITION_SEMANTIC;
         }
-        if(main_func->func.first_param != NULL) {
+        if (main_func->func.first_param != NULL) {
             return ERROR_FUNCTION_SEMANTIC;
         }
-        if(main_func->func.return_type != AST_TYPE_UNIT) {
+        if (main_func->func.return_type != AST_TYPE_UNIT) {
             return ERROR_TYPE_SEMANTIC;
         }
 
@@ -276,42 +274,41 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
                 }
             }
 
-            if(node->func.return_type != AST_TYPE_UNIT && last_statement != NULL) {
+            if (node->func.return_type != AST_TYPE_UNIT && last_statement != NULL) {
                 AstType last_type = AST_TYPE_UNIT;
 
                 switch (last_statement->kind) {
-                    case AST_INT_LIT:
-                        last_type = AST_TYPE_INT;
-                        break;
-                    case AST_DOUBLE_LIT:
-                        last_type = AST_TYPE_DOUBLE;
-                        break;
-                    case AST_STRING_LIT:
-                        last_type = AST_TYPE_STRING;
-                        break;
-                    case AST_UNIT_LIT:
-                        last_type = AST_TYPE_UNIT;
-                        break;
-                    case AST_VAR:
-                    case AST_UNARY:
-                    case AST_BINARY:
-                    case AST_CALL:
-                        last_type = last_statement->type;
-                        break;
-                    default:
-                        break;
-
+                case AST_INT_LIT:
+                    last_type = AST_TYPE_INT;
+                    break;
+                case AST_DOUBLE_LIT:
+                    last_type = AST_TYPE_DOUBLE;
+                    break;
+                case AST_STRING_LIT:
+                    last_type = AST_TYPE_STRING;
+                    break;
+                case AST_UNIT_LIT:
+                    last_type = AST_TYPE_UNIT;
+                    break;
+                case AST_VAR:
+                case AST_UNARY:
+                case AST_BINARY:
+                case AST_CALL:
+                    last_type = last_statement->type;
+                    break;
+                default:
+                    break;
                 }
 
-                if(node->func.return_type == AST_TYPE_UNKNOWN){
+                if (node->func.return_type == AST_TYPE_UNKNOWN) {
                     node->func.return_type = last_type;
 
                     SymbolTableEntry* global_func = symtable_lookup(symtable, node->func.name);
                     if (global_func != NULL) {
                         global_func->type = last_type;
                     }
-                }else if(node->func.return_type != AST_TYPE_UNIT){
-                    if(!is_type_compatible(node->func.return_type, last_type) && (last_statement == NULL || last_statement->kind != AST_RETURN)){
+                } else if (node->func.return_type != AST_TYPE_UNIT) {
+                    if (!is_type_compatible(node->func.return_type, last_type) && (last_statement == NULL || last_statement->kind != AST_RETURN)) {
                         return ERROR_TYPE_SEMANTIC;
                     }
                 }
@@ -434,7 +431,7 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
             return ERROR_INTERNAL;
         }
 
-        if(func_return->type == AST_TYPE_UNKNOWN){
+        if (func_return->type == AST_TYPE_UNKNOWN) {
             return ERROR_TYPE_SEMANTIC;
         }
 
@@ -450,7 +447,7 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         }
 
         if (!is_type_compatible(func_return->type, expected_return_type)) {
-            if(func_return->type != AST_TYPE_UNIT){
+            if (func_return->type != AST_TYPE_UNIT) {
                 return ERROR_TYPE_SEMANTIC;
             }
         }
@@ -473,7 +470,7 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         if (var == NULL) {
             return ERROR_UNDEFINED_SEMANTIC;
         }
-        if(var->is_defined == false) {
+        if (var->is_defined == false) {
             return ERROR_TYPE_SEMANTIC;
         }
 
@@ -546,12 +543,12 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         case AST_OP_GE:
         case AST_OP_EQ:
         case AST_OP_NEQ:
-            if(both_string || both_int || int_double || both_double || both_unit) {
+            if (both_string || both_int || int_double || both_double || both_unit) {
                 node->type = AST_TYPE_BOOL;
             } else {
                 return ERROR_TYPE_SEMANTIC;
             }
-            
+
             break;
         default:
             return ERROR_TYPE_SEMANTIC;
@@ -566,12 +563,12 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
             return ERROR_TYPE_SEMANTIC;
         }
 
-        if(!func->is_analyzed){
-            if(func->is_analyzing){
-                if(func->type == AST_TYPE_UNKNOWN){
+        if (!func->is_analyzed) {
+            if (func->is_analyzing) {
+                if (func->type == AST_TYPE_UNKNOWN) {
                     return ERROR_TYPE_SEMANTIC;
                 }
-            }else{
+            } else {
                 func->is_analyzing = true;
                 error = semantic_analysis(func->ast_node, symtable);
                 if (error != 0) {
@@ -580,7 +577,6 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
 
                 func->is_analyzed = true;
                 func->is_analyzing = false;
-
             }
         }
 
@@ -593,11 +589,11 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
             if (error != 0) {
                 return error;
             }
-            if(expected_param_count != -1 ){
-                if(actual_param_count > expected_param_count ) {
+            if (expected_param_count != -1) {
+                if (actual_param_count > expected_param_count) {
                     return ERROR_FUNCTION_SEMANTIC;
                 }
-                if(!is_type_compatible(func->params[actual_param_count - 1].type, arg->type)) {
+                if (!is_type_compatible(func->params[actual_param_count - 1].type, arg->type)) {
                     return ERROR_FUNCTION_SEMANTIC;
                 }
             }
