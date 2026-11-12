@@ -12,6 +12,6 @@
 #include "ast.h"
 
 void generate_code(AstNode* root);
-void generate_expression(AstNode *expr);
+void generate_expression(AstNode* expr);
 
 #endif
