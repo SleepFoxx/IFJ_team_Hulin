@@ -13,6 +13,7 @@
 #include <stdbool.h>
 
 
+static void generate_user_function_definitions(AstNode* root);
 
 void generate_code(AstNode* root) {
     (void)root;
@@ -24,17 +25,7 @@ void generate_code(AstNode* root) {
     );
     printf("JUMP $main\n");
     generate_builtin_function_definitions();
-    printf(
-        "LABEL $main\n"
-        "CREATEFRAME\n"
-        "PUSHFRAME\n"
-    );
-
-
-    printf(
-        "POPFRAME\n"
-        "EXIT int@0\n"
-    );
+    generate_user_function_definitions(root);
 }
 
 static void generate_string_lit(const char* str);
@@ -49,6 +40,7 @@ static void generate_assign(AstNode* stmt);
 static void generate_if_stmt(AstNode* stmt);
 static void generate_while_stmt(AstNode* stmt);
 static void generate_return_stmt(AstNode* stmt);
+static void generate_block(AstNode* stmt);
 
 void generate_expression(AstNode *expr) {
     switch (expr->kind) {
@@ -75,6 +67,7 @@ void generate_expression(AstNode *expr) {
             break;
         case AST_CALL:
             generate_call(expr);
+            printf("POPS GF@$temp_res\n");
             break;
         default:
             break;
@@ -99,6 +92,9 @@ void generate_statement(AstNode *stmt) {
             break;
         case AST_RETURN:
             generate_return_stmt(stmt);
+            break;
+        case AST_BLOCK:
+            generate_block(stmt);
             break;
         default:
             break;
@@ -330,7 +326,7 @@ static void generate_while_stmt(AstNode* stmt) {
     printf("JUMPIFEQS $while_end_%d\n", current_id);
 
     generate_statement(stmt->while_stmt.body);
-    printf("JUMP $while_start_%d", current_id);
+    printf("JUMP $while_start_%d\n", current_id);
 
     printf("LABEL $while_end_%d\n", current_id);
 }
@@ -343,4 +339,77 @@ static void generate_return_stmt(AstNode* stmt) {
     }
     printf("POPFRAME\n");
     printf("RETURN\n");
+}
+
+static void generate_block(AstNode* stmt) {
+    AstNode* current_stmt = stmt->block.first_statement;
+    while (current_stmt != NULL) {
+        generate_statement(current_stmt);
+        current_stmt = current_stmt->next;
+    }
+}
+
+static void generate_parameters_reversed(AstNode* param) {
+    if (param == NULL) {
+        return;
+    }
+    generate_parameters_reversed(param->next);
+
+    printf("DEFVAR ");
+    print_var_name(param);
+    printf("\n");
+
+    printf("POPS ");
+    print_var_name(param);
+    printf("\n");
+}
+
+static void generate_main_func(AstNode* func_node) {
+        printf("LABEL $main\n");
+        printf("CREATEFRAME\n");
+        printf("PUSHFRAME\n");
+
+        if (func_node->func.block != NULL) {
+            generate_statement(func_node->func.block);
+        }
+
+        printf("POPFRAME\n");
+        printf("CLEARS\n");
+        printf("EXIT int@0\n");
+}
+
+static void generate_func(AstNode* func_node) {
+    if (func_node->func.is_main) {
+        generate_main_func(func_node);
+        return;
+    }
+
+    printf("LABEL $%s\n", func_node->func.name);
+
+    printf("CREATEFRAME\n");
+    printf("PUSHFRAME\n");
+
+    generate_parameters_reversed(func_node->func.first_param);
+
+    if (func_node->func.block != NULL) {
+        generate_statement(func_node->func.block);
+    }
+
+    printf("PUSHS nil@nil\n");
+    printf("POPFRAME\n");
+    printf("RETURN\n");
+}
+
+
+
+static void generate_user_function_definitions(AstNode* root) {
+    if (root != NULL && root->kind == AST_PROGRAM) {
+        AstNode* current_child = root->program.first_child;
+        while (current_child != NULL) {
+            if (current_child->kind == AST_FUNC) {
+                generate_func(current_child);
+            }
+            current_child = current_child->next;
+        }
+    }
 }
