@@ -40,10 +40,12 @@ static void generate_string_lit(const char* str);
 static void generate_var(AstNode *expr);
 static void generate_binary_kind(AstNode *expr);
 static void generate_unary_kind(AstNode *expr);
+static void generate_call(AstNode* expr);
 static void generate_var_def(AstNode* stmt);
 static void generate_assign(AstNode* stmt);
 static void generate_if_stmt(AstNode* stmt);
 static void generate_while_stmt(AstNode* stmt);
+static void generate_return_stmt(AstNode* stmt);
 
 void generate_expression(AstNode *expr) {
     switch (expr->kind) {
@@ -68,11 +70,14 @@ void generate_expression(AstNode *expr) {
         case AST_UNARY:
             generate_unary_kind(expr);
             break;
+        case AST_CALL:
+            generate_call(expr);
+            break;
     }
 
 }
 
-void generate_stmt(AstNode *stmt) {
+void generate_statement(AstNode *stmt) {
     if (stmt == NULL) return;
     switch (expr->kind) {
         case AST_VAR_DEF:
@@ -86,6 +91,9 @@ void generate_stmt(AstNode *stmt) {
             break;
         case AST_WHILE:
             generate_while_stmt(stmt);
+            break;
+        case AST_RETURN:
+            generate_return_stmt(stmt);
             break;
     }
 
@@ -162,26 +170,6 @@ static void generate_var(AstNode* expr) {
     printf("\n");
 }
 
-static void generate_op_add(AstType expression_type) {
-    if (expression_type == AST_TYPE_STRING) {
-        printf(
-            "POPS GF@$temp_2\n"
-            "POPS GF@$temp_1\n"
-            "CONCAT GF@$temp_res GF@$temp_1 GF@$temp_2\n"
-            "PUSHS GF@$temp_res\n"
-        );
-        } else {
-            printf("ADDS\n");
-        }
-}
-
-static void generate_op_div(AstType expression_type) {
-    if (expression_type == AST_TYPE_DOUBLE)
-        printf("DIVS\n");
-    else
-        printf("IDIVS\n");
-}
-
 static void generate_binary_kind(AstNode *expr){
     AstNode* left_child = expr->binary.left;
     AstNode* right_child = expr->binary.right;
@@ -229,6 +217,26 @@ static void generate_binary_kind(AstNode *expr){
     }
 }
 
+static void generate_op_add(AstType expression_type) {
+    if (expression_type == AST_TYPE_STRING) {
+        printf(
+            "POPS GF@$temp_2\n"
+            "POPS GF@$temp_1\n"
+            "CONCAT GF@$temp_res GF@$temp_1 GF@$temp_2\n"
+            "PUSHS GF@$temp_res\n"
+        );
+        } else {
+            printf("ADDS\n");
+        }
+}
+
+static void generate_op_div(AstType expression_type) {
+    if (expression_type == AST_TYPE_DOUBLE)
+        printf("DIVS\n");
+    else
+        printf("IDIVS\n");
+}
+
 static void generate_op_neg(AstType expression_type) {
     if (expression_type == AST_TYPE_DOUBLE) {
         printf("PUSHS float@%a\n", -1.0);
@@ -249,6 +257,15 @@ static void generate_unary_kind(AstNode *expr){
         default:
             break;
     }
+}
+
+static void generate_call(AstNode* expr) {
+    AstNode* current_arg = expr->call.first_arg;
+    while (current_arg != NULL) {
+        generate_expression(current_arg);
+        current_arg = current_arg->next;
+    }
+    printf("CALL $%s\n", expr->call.name);
 }
 
 static void generate_var_def(AstNode* stmt) {
@@ -286,12 +303,12 @@ static void generate_if_stmt(AstNode* stmt) {
     printf("PUSHS bool@false\n");
     printf("JUMPIFEQS $if_else_%d\n", current_id);
 
-    generate_stmt(stmt->if_stmt.then_branch);
+    generate_statement(stmt->if_stmt.then_branch);
 
     printf("JUMP $if_end_%d\n", current_id);
 
     printf("LABEL $if_else_%d\n", current_id);
-    generate_stmt(stmt->if_stmt.else_branch);
+    generate_statement(stmt->if_stmt.else_branch);
 
     printf("LABEL $if_end_%d\n", current_id);
 }
@@ -305,8 +322,18 @@ static void generate_while_stmt(AstNode* stmt) {
     printf("PUSHS bool@false\n");
     printf("JUMPIFEQS $while_end_%d\n", current_id);
 
-    generate_stmt(stmt->while_stmt.body);
+    generate_statement(stmt->while_stmt.body);
     printf("JUMP $while_start_%d", current_id);
 
     printf("LABEL $while_end_%d\n", current_id);
+}
+
+static void generate_return_stmt(AstNode* stmt) {
+    if (stmt->return_stmt.return_value != NULL) {
+        generate_expression(stmt->return_stmt.return_value);
+    } else {
+        printf("PUSHS nil@nil\n");
+    }
+    printf("POPFRAME\n");
+    printf("RETURN\n");
 }
