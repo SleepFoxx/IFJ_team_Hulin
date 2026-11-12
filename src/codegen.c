@@ -278,6 +278,9 @@ static void generate_unary_kind(AstNode* expr)
 
 static void generate_call(AstNode* expr)
 {
+    if (generate_builtin_call(expr) == true) {
+        return;
+    }
     AstNode* current_arg = expr->call.first_arg;
     while (current_arg != NULL) {
         generate_expression(current_arg);
