@@ -15,6 +15,7 @@
 
 
 void generate_code(AstNode* root) {
+    (void)root;
     printf(
         ".IFJcode26\n"
         "DEFVAR GF@$temp_1\n"
@@ -38,6 +39,8 @@ void generate_code(AstNode* root) {
 
 static void generate_string_lit(const char* str);
 static void generate_var(AstNode *expr);
+static void generate_op_add(AstType expression_type);
+static void generate_op_div(AstType expression_type);
 static void generate_binary_kind(AstNode *expr);
 static void generate_unary_kind(AstNode *expr);
 static void generate_call(AstNode* expr);
@@ -73,13 +76,15 @@ void generate_expression(AstNode *expr) {
         case AST_CALL:
             generate_call(expr);
             break;
+        default:
+            break;
     }
 
 }
 
 void generate_statement(AstNode *stmt) {
     if (stmt == NULL) return;
-    switch (expr->kind) {
+    switch (stmt->kind) {
         case AST_VAR_DEF:
             generate_var_def(stmt);
             break;
@@ -94,6 +99,8 @@ void generate_statement(AstNode *stmt) {
             break;
         case AST_RETURN:
             generate_return_stmt(stmt);
+            break;
+        default:
             break;
     }
 
