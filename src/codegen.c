@@ -40,6 +40,7 @@ static void generate_string_lit(const char* str);
 static void generate_binary_kind(AstNode *expr);
 static void generate_unary_kind(AstNode *expr);
 static void generate_var_def(AstNode* stmt);
+static void generate_assign(AstNode* stmt);
 
 void generate_expression(AstNode *expr) {
     switch (expr->kind) {
@@ -72,6 +73,8 @@ void generate_stmt(AstNode *stmt) {
             generate_var_def(stmt);
             break;
         case AST_ASSIGN:
+            generate_assign(stmt);
+            break;
     }
 
 }
@@ -250,4 +253,11 @@ static void generate_var_def(AstNode* stmt) {
         print_var_name(stmt);
         printf(" nil@nil\n");
     }
+}
+
+static void generate_assign(AstNode* stmt) {
+    generate_expression(stmt->assign.value);
+    printf("POPS ");
+    print_var_name(stmt);
+    printf("\n");
 }
