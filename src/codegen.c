@@ -37,10 +37,13 @@ void generate_code(AstNode* root) {
 }
 
 static void generate_string_lit(const char* str);
+static void generate_var(AstNode *expr);
 static void generate_binary_kind(AstNode *expr);
 static void generate_unary_kind(AstNode *expr);
 static void generate_var_def(AstNode* stmt);
 static void generate_assign(AstNode* stmt);
+static void generate_if_stmt(AstNode* stmt);
+static void generate_while_stmt(AstNode* stmt);
 
 void generate_expression(AstNode *expr) {
     switch (expr->kind) {
@@ -55,6 +58,9 @@ void generate_expression(AstNode *expr) {
             break;
         case AST_UNIT_LIT:
             printf("PUSHS nil@nil\n");
+            break;
+        case AST_VAR:
+            generate_var(expr);
             break;
         case AST_BINARY:
             generate_binary_kind(expr);
@@ -75,11 +81,86 @@ void generate_stmt(AstNode *stmt) {
         case AST_ASSIGN:
             generate_assign(stmt);
             break;
+        case AST_IF:
+            generate_if_stmt(stmt);
+            break;
+        case AST_WHILE:
+            generate_while_stmt(stmt);
+            break;
     }
 
 }
 
+static void print_var_name(AstNode *stmt) {
+    if (stmt == NULL) return;
 
+        bool is_global = false;
+        const char* name = NULL;
+        int scope_level = 0;
+        int local_id = 0;
+
+        switch (stmt->kind) {
+            case AST_VAR_DEF:
+                is_global = stmt->var_def.is_global;
+                name = stmt->var_def.name;
+                scope_level = stmt->var_def.scope_level;
+                local_id = stmt->var_def.local_id;
+                break;
+
+            case AST_ASSIGN:
+                is_global = stmt->assign.is_global;
+                name = stmt->assign.name;
+                scope_level = stmt->assign.scope_level;
+                local_id = stmt->assign.local_id;
+                break;
+
+            case AST_VAR:
+                is_global = stmt->var.is_global;
+                name = stmt->var.name;
+                scope_level = stmt->var.scope_level;
+                local_id = stmt->var.local_id;
+                break;
+
+            case AST_PARAM:
+                is_global = stmt->param.is_global;
+                name = stmt->param.name;
+                scope_level = stmt->param.scope_level;
+                local_id = stmt->param.local_id;
+                break;
+
+            default:
+                return;
+        }
+    if (is_global) {
+        printf("GF@%s", name);
+    } else {
+        printf("LF@%s_%d_%d", name, scope_level, local_id);
+    }
+}
+
+static void generate_string_lit(const char* str) {
+    if (str == NULL) {
+        printf("PUSHS string@\n");
+        return;
+    }
+    printf("PUSHS string@");
+    for (int i = 0; str[i] != '\0'; i++) {
+        unsigned char c = (unsigned char)str[i];
+
+        if (c <= 32 || c == 35 || c == 92) {
+            printf("\\%03d", c);
+        } else {
+            putchar(c);
+        }
+    }
+    printf("\n");
+}
+
+static void generate_var(AstNode* expr) {
+    printf("PUSHS ");
+    print_var_name(expr);
+    printf("\n");
+}
 
 static void generate_op_add(AstType expression_type) {
     if (expression_type == AST_TYPE_STRING) {
@@ -148,24 +229,6 @@ static void generate_binary_kind(AstNode *expr){
     }
 }
 
-static void generate_string_lit(const char* str) {
-    if (str == NULL) {
-        printf("PUSHS string@\n");
-        return;
-    }
-    printf("PUSHS string@");
-    for (int i = 0; str[i] != '\0'; i++) {
-        unsigned char c = (unsigned char)str[i];
-
-        if (c <= 32 || c == 35 || c == 92) {
-            printf("\\%03d", c);
-        } else {
-            putchar(c);
-        }
-    }
-    printf("\n");
-}
-
 static void generate_op_neg(AstType expression_type) {
     if (expression_type == AST_TYPE_DOUBLE) {
         printf("PUSHS float@%a\n", -1.0);
@@ -185,53 +248,6 @@ static void generate_unary_kind(AstNode *expr){
             break;
         default:
             break;
-    }
-}
-
-static void print_var_name(AstNode *stmt) {
-    if (stmt == NULL) return;
-
-        bool is_global = false;
-        const char* name = NULL;
-        int scope_level = 0;
-        int local_id = 0;
-
-        switch (stmt->kind) {
-            case AST_VAR_DEF:
-                is_global = stmt->var_def.is_global;
-                name = stmt->var_def.name;
-                scope_level = stmt->var_def.scope_level;
-                local_id = stmt->var_def.local_id;
-                break;
-
-            case AST_ASSIGN:
-                is_global = stmt->assign.is_global;
-                name = stmt->assign.name;
-                scope_level = stmt->assign.scope_level;
-                local_id = stmt->assign.local_id;
-                break;
-
-            case AST_VAR:
-                is_global = stmt->var.is_global;
-                name = stmt->var.name;
-                scope_level = stmt->var.scope_level;
-                local_id = stmt->var.local_id;
-                break;
-
-            case AST_PARAM:
-                is_global = stmt->param.is_global;
-                name = stmt->param.name;
-                scope_level = stmt->param.scope_level;
-                local_id = stmt->param.local_id;
-                break;
-
-            default:
-                return;
-        }
-    if (is_global) {
-        printf("GF@%s", name);
-    } else {
-        printf("LF@%s_%d_%d", name, scope_level, local_id);
     }
 }
 
@@ -260,4 +276,37 @@ static void generate_assign(AstNode* stmt) {
     printf("POPS ");
     print_var_name(stmt);
     printf("\n");
+}
+
+static void generate_if_stmt(AstNode* stmt) {
+    static int if_counter = 0;
+    int current_id = if_counter++;
+
+    generate_expression(stmt->if_stmt.condition);
+    printf("PUSHS bool@false\n");
+    printf("JUMPIFEQS $if_else_%d\n", current_id);
+
+    generate_stmt(stmt->if_stmt.then_branch);
+
+    printf("JUMP $if_end_%d\n", current_id);
+
+    printf("LABEL $if_else_%d\n", current_id);
+    generate_stmt(stmt->if_stmt.else_branch);
+
+    printf("LABEL $if_end_%d\n", current_id);
+}
+
+static void generate_while_stmt(AstNode* stmt) {
+    static int while_counter = 0;
+    int current_id = while_counter++;
+
+    printf("LABEL $while_start_%d\n", current_id);
+    generate_expression(stmt->while_stmt.condition);
+    printf("PUSHS bool@false\n");
+    printf("JUMPIFEQS $while_end_%d\n", current_id);
+
+    generate_stmt(stmt->while_stmt.body);
+    printf("JUMP $while_start_%d", current_id);
+
+    printf("LABEL $while_end_%d\n", current_id);
 }
