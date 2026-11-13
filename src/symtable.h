@@ -50,6 +50,7 @@ typedef struct {
     AstNode* ast_node;
     bool is_defined;
     bool is_used;
+    int local_id;
 
 } SymbolTableEntry;
 

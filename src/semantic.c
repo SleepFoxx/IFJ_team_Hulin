@@ -20,6 +20,7 @@ typedef struct FuncFrame {
 
 static symtable_t* functions = NULL;
 static FuncFrame* current_frame = NULL;
+static int unique_var_id = 0;
 
 static int analyze_function(AstNode* node);
 static int analyze_function_body(AstNode* node, SymbolTableEntry* entry, symtable_t* locals);
@@ -247,6 +248,7 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
 
         functions = symtable;
         current_frame = NULL;
+        unique_var_id = 0;
 
         error = builtin_functions();
         if (error != 0) {
@@ -350,6 +352,8 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         param_entry.kind = KIND_PARAMETER;
         param_entry.mutability = IMMUTABLE;
         param_entry.is_defined = true;
+        param_entry.local_id = ++unique_var_id;
+        node->param.local_id = param_entry.local_id;
 
         error = symtable_insert(symtable, node->param.name, param_entry);
         if (error != 0) {
@@ -391,6 +395,10 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
             variable_def.is_defined = false;
         }
 
+        variable_def.local_id = ++unique_var_id;
+        node->var_def.local_id = variable_def.local_id;
+        node->type = variable_def.type;
+
         error = symtable_insert(symtable, node->var_def.name, variable_def);
         if (error != 0) {
             return error;
@@ -406,6 +414,8 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
             return ERROR_WRITE_SEMANTIC;
         }
 
+        node->assign.local_id = entry->local_id;
+
         error = semantic_analysis(node->assign.value, symtable);
         if (error != 0) {
             return error;
@@ -414,6 +424,7 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
             return ERROR_TYPE_SEMANTIC;
         }
 
+        node->type = entry->type;
         entry->is_defined = true;
     } break;
     case AST_IF:
@@ -498,6 +509,7 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
 
         var->is_used = true;
         node->type = var->type;
+        node->var.local_id = var->local_id;
     } break;
     case AST_UNARY: {
 
