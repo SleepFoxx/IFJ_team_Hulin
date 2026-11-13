@@ -100,8 +100,6 @@ struct AstNode {
             AstType param_type;
 
             // Codegen metadata
-            bool is_global;
-            int scope_level;
             int local_id;
         } param;
 
@@ -118,8 +116,6 @@ struct AstNode {
             AstNode* initial_value;
 
             // Codegen metadata
-            bool is_global;
-            int scope_level;
             int local_id;
         } var_def;
 
@@ -129,8 +125,6 @@ struct AstNode {
             AstNode* value;
 
             // Codegen metadata
-            bool is_global;
-            int scope_level;
             int local_id;
         } assign;
 
@@ -172,8 +166,6 @@ struct AstNode {
             char* name;
 
             // Codegen metadata
-            bool is_global;
-            int scope_level;
             int local_id;
         } var;
 

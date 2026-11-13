@@ -112,48 +112,34 @@ static void print_var_name(AstNode* stmt)
     if (stmt == NULL)
         return;
 
-    bool is_global = false;
     const char* name = NULL;
-    int scope_level = 0;
     int local_id = 0;
 
     switch (stmt->kind) {
     case AST_VAR_DEF:
-        is_global = stmt->var_def.is_global;
         name = stmt->var_def.name;
-        scope_level = stmt->var_def.scope_level;
         local_id = stmt->var_def.local_id;
         break;
 
     case AST_ASSIGN:
-        is_global = stmt->assign.is_global;
         name = stmt->assign.name;
-        scope_level = stmt->assign.scope_level;
         local_id = stmt->assign.local_id;
         break;
 
     case AST_VAR:
-        is_global = stmt->var.is_global;
         name = stmt->var.name;
-        scope_level = stmt->var.scope_level;
         local_id = stmt->var.local_id;
         break;
 
     case AST_PARAM:
-        is_global = stmt->param.is_global;
         name = stmt->param.name;
-        scope_level = stmt->param.scope_level;
         local_id = stmt->param.local_id;
         break;
 
     default:
         return;
     }
-    if (is_global) {
-        printf("GF@%s", name);
-    } else {
-        printf("LF@%s_%d_%d", name, scope_level, local_id);
-    }
+    printf("LF@%s_%d", name, local_id);
 }
 
 static void generate_string_lit(const char* str)
