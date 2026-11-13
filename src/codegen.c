@@ -11,12 +11,16 @@
 #include "builtins.h"
 #include <stdbool.h>
 #include <stdio.h>
+#include <string.h>
 
 static void generate_user_function_definitions(AstNode* root);
 
+static AstNode* program_root = NULL;
+static AstNode* current_func_node = NULL;
+
 void generate_code(AstNode* root)
 {
-    (void)root;
+    program_root = root;
     printf(
         ".IFJcode26\n"
         "DEFVAR GF@$temp_1\n"
@@ -67,7 +71,6 @@ void generate_expression(AstNode* expr)
         break;
     case AST_CALL:
         generate_call(expr);
-        printf("POPS GF@$temp_res\n");
         break;
     default:
         break;
@@ -98,6 +101,8 @@ void generate_statement(AstNode* stmt)
         generate_block(stmt);
         break;
     default:
+        generate_expression(stmt);
+        printf("POPS GF@$temp_res\n");
         break;
     }
 }
@@ -183,12 +188,12 @@ static void generate_binary_kind(AstNode* expr)
     AstNode* right_child = expr->binary.right;
 
     generate_expression(left_child);
-    if (expr->type == AST_TYPE_DOUBLE && left_child->type == AST_TYPE_INT) {
+    if (left_child->type == AST_TYPE_INT && right_child->type == AST_TYPE_DOUBLE) {
         printf("INT2FLOATS\n");
     }
 
     generate_expression(right_child);
-    if (expr->type == AST_TYPE_DOUBLE && right_child->type == AST_TYPE_INT) {
+    if (right_child->type == AST_TYPE_INT && left_child->type == AST_TYPE_DOUBLE) {
         printf("INT2FLOATS\n");
     }
 
@@ -276,30 +281,61 @@ static void generate_unary_kind(AstNode* expr)
     }
 }
 
+static AstNode* get_function_first_parameter(AstNode* expr)
+{
+    AstNode* param = NULL;
+    if (program_root != NULL && program_root->kind == AST_PROGRAM) {
+        AstNode* child = program_root->program.first_child;
+        while (child != NULL) {
+            bool is_called_function = (child->kind == AST_FUNC && !child->func.is_main && strcmp(child->func.name, expr->call.name) == 0);
+
+            if (is_called_function) {
+                param = child->func.first_param;
+                break;
+            }
+            child = child->next;
+        }
+    }
+    return param;
+}
+
+static void check_convert_int_to_double(AstType target_type, AstType expr_type)
+{
+    if (target_type == AST_TYPE_DOUBLE && expr_type == AST_TYPE_INT) {
+        printf("INT2FLOATS\n");
+    }
+}
+
 static void generate_call(AstNode* expr)
 {
     if (generate_builtin_call(expr) == true) {
         return;
     }
+    AstNode* param = get_function_first_parameter(expr);
     AstNode* current_arg = expr->call.first_arg;
     while (current_arg != NULL) {
         generate_expression(current_arg);
+        if (param != NULL) {
+            AstType param_type = param->param.param_type;
+            check_convert_int_to_double(param_type, current_arg->type);
+            param = param->next;
+        }
         current_arg = current_arg->next;
     }
-    printf("CALL $%s\n", expr->call.name);
+    printf("CALL $fn$%s\n", expr->call.name);
 }
 
 static void generate_var_def(AstNode* stmt)
 {
     bool has_initial_val = (stmt->var_def.initial_value != NULL);
 
-    printf("DEFVAR ");
-    print_var_name(stmt);
-    printf("\n");
-
     if (has_initial_val) {
         generate_expression(stmt->var_def.initial_value);
-
+        AstType target_type = stmt->var_def.declared_type;
+        if (target_type == AST_TYPE_UNKNOWN) {
+            target_type = stmt->type;
+        }
+        check_convert_int_to_double(target_type, stmt->var_def.initial_value->type);
         printf("POPS ");
         print_var_name(stmt);
         printf("\n");
@@ -313,6 +349,7 @@ static void generate_var_def(AstNode* stmt)
 static void generate_assign(AstNode* stmt)
 {
     generate_expression(stmt->assign.value);
+    check_convert_int_to_double(stmt->type, stmt->assign.value->type);
     printf("POPS ");
     print_var_name(stmt);
     printf("\n");
@@ -355,21 +392,64 @@ static void generate_while_stmt(AstNode* stmt)
 
 static void generate_return_stmt(AstNode* stmt)
 {
+    if (current_func_node != NULL && current_func_node->func.is_main) {
+        if (stmt->return_stmt.return_value != NULL) {
+            generate_expression(stmt->return_stmt.return_value);
+            printf("POPS GF@$temp_res\n");
+        }
+        printf("JUMP $main$end\n");
+        return;
+    }
+
     if (stmt->return_stmt.return_value != NULL) {
         generate_expression(stmt->return_stmt.return_value);
+        if (current_func_node->func.return_type == AST_TYPE_UNIT) {
+            printf("POPS GF@$temp_res\n");
+            printf("PUSHS nil@nil\n");
+        } else {
+            AstNode* return_value = stmt->return_stmt.return_value;
+            check_convert_int_to_double(current_func_node->func.return_type, return_value->type);
+        }
     } else {
         printf("PUSHS nil@nil\n");
     }
-    printf("POPFRAME\n");
-    printf("RETURN\n");
+    printf("JUMP $fn$%s_$end\n", current_func_node->func.name);
+}
+
+static void generate_all_var_declarations(AstNode* node)
+{
+    if (node == NULL)
+        return;
+
+    switch (node->kind) {
+    case AST_VAR_DEF:
+        printf("DEFVAR ");
+        print_var_name(node);
+        printf("\n");
+        break;
+    case AST_BLOCK:
+        for (AstNode* s = node->block.first_statement; s != NULL; s = s->next) {
+            generate_all_var_declarations(s);
+        }
+        break;
+    case AST_IF:
+        generate_all_var_declarations(node->if_stmt.then_branch);
+        generate_all_var_declarations(node->if_stmt.else_branch);
+        break;
+    case AST_WHILE:
+        generate_all_var_declarations(node->while_stmt.body);
+        break;
+    default:
+        break;
+    }
 }
 
 static void generate_block(AstNode* stmt)
 {
-    AstNode* current_stmt = stmt->block.first_statement;
-    while (current_stmt != NULL) {
-        generate_statement(current_stmt);
-        current_stmt = current_stmt->next;
+    AstNode* current = stmt->block.first_statement;
+    while (current != NULL) {
+        generate_statement(current);
+        current = current->next;
     }
 }
 
@@ -395,10 +475,13 @@ static void generate_main_func(AstNode* func_node)
     printf("CREATEFRAME\n");
     printf("PUSHFRAME\n");
 
+    generate_all_var_declarations(func_node->func.block);
+
     if (func_node->func.block != NULL) {
         generate_statement(func_node->func.block);
     }
 
+    printf("LABEL $main$end\n");
     printf("POPFRAME\n");
     printf("CLEARS\n");
     printf("EXIT int@0\n");
@@ -406,25 +489,44 @@ static void generate_main_func(AstNode* func_node)
 
 static void generate_func(AstNode* func_node)
 {
+    current_func_node = func_node;
     if (func_node->func.is_main) {
         generate_main_func(func_node);
         return;
     }
 
-    printf("LABEL $%s\n", func_node->func.name);
-
+    printf("LABEL $fn$%s\n", func_node->func.name);
     printf("CREATEFRAME\n");
     printf("PUSHFRAME\n");
 
     generate_parameters_reversed(func_node->func.first_param);
+    generate_all_var_declarations(func_node->func.block);
 
     if (func_node->func.block != NULL) {
-        generate_statement(func_node->func.block);
+        AstNode* statement = func_node->func.block->block.first_statement;
+        while (statement != NULL) {
+            bool is_expr = (statement->kind != AST_VAR_DEF && statement->kind != AST_ASSIGN && statement->kind != AST_IF && statement->kind != AST_WHILE && statement->kind != AST_RETURN && statement->kind != AST_BLOCK);
+
+            if (statement->next == NULL && current_func_node->func.return_type != AST_TYPE_UNIT && is_expr) {
+                generate_expression(statement);
+                check_convert_int_to_double(current_func_node->func.return_type, statement->type);
+
+            } else {
+                generate_statement(statement);
+            }
+            statement = statement->next;
+        }
     }
 
-    printf("PUSHS nil@nil\n");
+    if (current_func_node->func.return_type == AST_TYPE_UNIT) {
+        printf("PUSHS nil@nil\n");
+    }
+
+    printf("LABEL $fn$%s_$end\n", current_func_node->func.name);
     printf("POPFRAME\n");
     printf("RETURN\n");
+
+    current_func_node = NULL;
 }
 
 static void generate_user_function_definitions(AstNode* root)
