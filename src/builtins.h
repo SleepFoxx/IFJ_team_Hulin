@@ -10,6 +10,7 @@
 #define BUILTINS_H
 
 #include "ast.h"
+#include <stdbool.h>
 void generate_builtin_function_definitions(void);
 bool generate_builtin_call(AstNode* expr);
 #endif

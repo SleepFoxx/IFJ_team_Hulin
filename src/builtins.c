@@ -1,6 +1,6 @@
 /*
  * Project: Implementation of a compiler for the IFJ26 language
- * File: builtins.h
+ * File: builtins.c
  * Description: Implementation file for builtin functions
  * Author: [Michal Verčík] (xvercim00)
  * Date: 10.11.2026
@@ -63,6 +63,8 @@ bool generate_builtin_call(AstNode* expr)
         AstNode* current_arg = expr->call.first_arg;
         while (current_arg != NULL) {
             generate_expression(current_arg);
+            if (strcmp(name, "toInt") == 0 && current_arg->type == AST_TYPE_INT)
+                printf("INT2FLOATS\n");
             current_arg = current_arg->next;
         }
         printf("CALL $builtin$%s\n", name);
@@ -74,10 +76,11 @@ bool generate_builtin_call(AstNode* expr)
 static void generate_builtin_print_call(AstNode* expr)
 {
     AstNode* arg = expr->call.first_arg;
+    generate_expression(arg);
     if (arg->type == AST_TYPE_UNIT) {
+        printf("POPS GF@$temp_res\n");
         printf("WRITE string@()\n");
     } else {
-        generate_expression(arg);
         printf("POPS GF@$temp_res\n");
         printf("WRITE GF@$temp_res\n");
     }
