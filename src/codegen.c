@@ -1,6 +1,6 @@
 /*
  * Project: Implementation of a compiler for the IFJ26 language
- * File: codegen.h
+ * File: codegen.c
  * Description: Codegen implementation file
  * Author: [Michal Verčík] (xvercim00)
  * Date: 10.11.2026
