@@ -7,12 +7,11 @@
  */
 
 #include "ast.h"
+#include "error.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#define ERROR_INTERNAL 99
 
 static void ast_internal_error(const char* message)
 {
@@ -21,7 +20,7 @@ static void ast_internal_error(const char* message)
 }
 
 /* strdup alternative for c17 */
-static void* mem_string(const char* str)
+static char* mem_string(const char* str)
 {
     size_t len = strlen(str) + 1;
     char* copy = malloc(len);
@@ -77,6 +76,9 @@ AstNode* create_param_node(const char* name, AstType param_type, int line)
     node->param.name = mem_string(name);
     node->param.param_type = param_type;
 
+    // Default Codegen metadata values
+    node->param.local_id = -1;
+
     return node;
 }
 
@@ -116,6 +118,8 @@ AstNode* create_var_node(const char* name, int line)
     AstNode* node = create_new_node(AST_VAR, line);
 
     node->var.name = mem_string(name);
+    // Default Codegen metadata values
+    node->var.local_id = -1;
 
     return node;
 }
@@ -179,6 +183,9 @@ AstNode* create_var_def_node(const char* name, bool is_mutable, AstType declared
     node->var_def.declared_type = declared_type;
     node->var_def.initial_value = initial_value;
 
+    // Default Codegen metadata values
+    node->var_def.local_id = -1;
+
     return node;
 }
 
@@ -188,6 +195,9 @@ AstNode* create_assign_node(const char* name, AstNode* value, int line)
 
     node->assign.name = mem_string(name);
     node->assign.value = value;
+
+    // Default Codegen metadata values
+    node->assign.local_id = -1;
 
     return node;
 }

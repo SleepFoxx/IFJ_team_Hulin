@@ -98,6 +98,9 @@ struct AstNode {
         struct {
             char* name;
             AstType param_type;
+
+            // Codegen metadata
+            int local_id;
         } param;
 
         /* ast_block */
@@ -111,12 +114,18 @@ struct AstNode {
             bool is_mutable; /* true for var, false for val */
             AstType declared_type;
             AstNode* initial_value;
+
+            // Codegen metadata
+            int local_id;
         } var_def;
 
         /* ast_assign */
         struct {
             char* name;
             AstNode* value;
+
+            // Codegen metadata
+            int local_id;
         } assign;
 
         /* ast_if */
@@ -155,6 +164,9 @@ struct AstNode {
         /* ast_var */
         struct {
             char* name;
+
+            // Codegen metadata
+            int local_id;
         } var;
 
         /* ast_unary */
