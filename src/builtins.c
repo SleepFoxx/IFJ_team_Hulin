@@ -7,7 +7,11 @@
  */
 
 #include "builtins.h"
+#include "ast.h"
+#include "codegen.h"
+#include <stdbool.h>
 #include <stdio.h>
+#include <string.h>
 
 static void generate_builtin_print(void);
 static void generate_builtin_read_line(void);
@@ -21,6 +25,8 @@ static void generate_builtin_str_length(void);
 static void generate_builtin_substr(void);
 static void generate_builtin_ord(void);
 static void generate_builtin_chr(void);
+static void generate_builtin_print_call(AstNode* expr);
+static void generate_builtin_to_str_call(AstNode* expr);
 
 void generate_builtin_function_definitions(void)
 {
@@ -36,6 +42,59 @@ void generate_builtin_function_definitions(void)
     generate_builtin_substr();
     generate_builtin_ord();
     generate_builtin_chr();
+}
+
+bool generate_builtin_call(AstNode* expr)
+{
+    if (expr == NULL || expr->kind != AST_CALL)
+        return false;
+    const char* name = expr->call.name;
+    if (strcmp(name, "print") == 0) {
+        generate_builtin_print_call(expr);
+        return true;
+    }
+    if (strcmp(name, "toStr") == 0) {
+        generate_builtin_to_str_call(expr);
+        return true;
+    }
+
+    if (strcmp(name, "readInt") == 0 || strcmp(name, "readLine") == 0 || strcmp(name, "readDouble") == 0 || strcmp(name, "toInt") == 0 || strcmp(name, "strLength") == 0 || strcmp(name, "subStr") == 0 || strcmp(name, "ord") == 0 || strcmp(name, "chr") == 0) {
+
+        AstNode* current_arg = expr->call.first_arg;
+        while (current_arg != NULL) {
+            generate_expression(current_arg);
+            current_arg = current_arg->next;
+        }
+        printf("CALL $builtin$%s\n", name);
+        return true;
+    }
+    return false;
+}
+
+static void generate_builtin_print_call(AstNode* expr)
+{
+    AstNode* arg = expr->call.first_arg;
+    if (arg->type == AST_TYPE_UNIT) {
+        printf("WRITE string@()\n");
+    } else {
+        generate_expression(arg);
+        printf("POPS GF@$temp_res\n");
+        printf("WRITE GF@$temp_res\n");
+    }
+    printf("PUSHS nil@nil\n");
+}
+
+static void generate_builtin_to_str_call(AstNode* expr)
+{
+    AstNode* arg = expr->call.first_arg;
+    generate_expression(arg);
+    if (arg->type == AST_TYPE_INT) {
+        printf("CALL $builtin$toStrInt\n");
+    } else if (arg->type == AST_TYPE_DOUBLE) {
+        printf("CALL $builtin$toStrDouble\n");
+    } else if (arg->type == AST_TYPE_UNIT) {
+        printf("CALL $builtin$toStrUnit\n");
+    }
 }
 
 static void generate_builtin_print(void)
@@ -55,19 +114,19 @@ static void generate_builtin_print(void)
 static void generate_builtin_read_line(void)
 {
     printf(
-        "LABEL $builtin$read_line\n"
+        "LABEL $builtin$readLine\n"
         "CREATEFRAME\n"
         "PUSHFRAME\n"
         "DEFVAR LF@val\n"
         "READ LF@val string\n"
         "DEFVAR LF@type\n"
         "TYPE LF@type LF@val\n"
-        "JUMPIFEQ $builtin$read_line_empty LF@type string@nil\n"
+        "JUMPIFEQ $builtin$readLine_empty LF@type string@nil\n"
         "PUSHS LF@val\n"
         "POPFRAME\n"
         "RETURN\n"
 
-        "LABEL $builtin$read_line_empty\n"
+        "LABEL $builtin$readLine_empty\n"
         "PUSHS string@\n"
         "POPFRAME\n"
         "RETURN\n");
@@ -76,19 +135,19 @@ static void generate_builtin_read_line(void)
 static void generate_builtin_read_int(void)
 {
     printf(
-        "LABEL $builtin$read_int\n"
+        "LABEL $builtin$readInt\n"
         "CREATEFRAME\n"
         "PUSHFRAME\n"
         "DEFVAR LF@val\n"
         "READ LF@val int\n"
         "DEFVAR LF@type\n"
         "TYPE LF@type LF@val\n"
-        "JUMPIFEQ $builtin$read_int_error LF@type string@nil\n"
+        "JUMPIFEQ $builtin$readInt_error LF@type string@nil\n"
         "PUSHS LF@val\n"
         "POPFRAME\n"
         "RETURN\n"
 
-        "LABEL $builtin$read_int_error\n"
+        "LABEL $builtin$readInt_error\n"
         "PUSHS int@0\n"
         "POPFRAME\n"
         "RETURN\n");
@@ -97,19 +156,19 @@ static void generate_builtin_read_int(void)
 static void generate_builtin_read_double(void)
 {
     printf(
-        "LABEL $builtin$read_double\n"
+        "LABEL $builtin$readDouble\n"
         "CREATEFRAME\n"
         "PUSHFRAME\n"
         "DEFVAR LF@val\n"
         "READ LF@val float\n"
         "DEFVAR LF@type\n"
         "TYPE LF@type LF@val\n"
-        "JUMPIFEQ $builtin$read_double_error LF@type string@nil\n"
+        "JUMPIFEQ $builtin$readDouble_error LF@type string@nil\n"
         "PUSHS LF@val\n"
         "POPFRAME\n"
         "RETURN\n"
 
-        "LABEL $builtin$read_double_error\n"
+        "LABEL $builtin$readDouble_error\n"
         "PUSHS float@0x0p+0\n"
         "POPFRAME\n"
         "RETURN\n");
@@ -118,7 +177,7 @@ static void generate_builtin_read_double(void)
 static void generate_builtin_to_str_int(void)
 {
     printf(
-        "LABEL $builtin$to_str_int\n"
+        "LABEL $builtin$toStrInt\n"
         "CREATEFRAME\n"
         "PUSHFRAME\n"
         "DEFVAR LF@val\n"
@@ -133,7 +192,7 @@ static void generate_builtin_to_str_int(void)
 static void generate_builtin_to_str_double(void)
 {
     printf(
-        "LABEL $builtin$to_str_double\n"
+        "LABEL $builtin$toStrDouble\n"
         "CREATEFRAME\n"
         "PUSHFRAME\n"
         "DEFVAR LF@val\n"
@@ -148,7 +207,7 @@ static void generate_builtin_to_str_double(void)
 static void generate_builtin_to_str_unit(void)
 {
     printf(
-        "LABEL $builtin$to_str_unit\n"
+        "LABEL $builtin$toStrUnit\n"
         "CREATEFRAME\n"
         "PUSHFRAME\n"
         "DEFVAR LF@val\n"
@@ -161,7 +220,7 @@ static void generate_builtin_to_str_unit(void)
 static void generate_builtin_to_int(void)
 {
     printf(
-        "LABEL $builtin$to_int\n"
+        "LABEL $builtin$toInt\n"
         "CREATEFRAME\n"
         "PUSHFRAME\n"
         "DEFVAR LF@val\n"
@@ -176,7 +235,7 @@ static void generate_builtin_to_int(void)
 static void generate_builtin_str_length(void)
 {
     printf(
-        "LABEL $builtin$str_length\n"
+        "LABEL $builtin$strLength\n"
         "CREATEFRAME\n"
         "PUSHFRAME\n"
         "DEFVAR LF@val\n"
@@ -191,7 +250,7 @@ static void generate_builtin_str_length(void)
 static void generate_builtin_substr(void)
 {
     printf(
-        "LABEL $builtin$substr\n"
+        "LABEL $builtin$subStr\n"
         "CREATEFRAME\n"
         "PUSHFRAME\n"
         "DEFVAR LF@end\n"
@@ -199,16 +258,16 @@ static void generate_builtin_substr(void)
 
         "DEFVAR LF@is_less\n"
         "LT LF@is_less LF@end int@0\n"
-        "JUMPIFEQ $builtin$substr_error LF@is_less bool@true\n"
+        "JUMPIFEQ $builtin$subStr_error LF@is_less bool@true\n"
 
         "DEFVAR LF@start\n"
         "POPS LF@start\n"
 
         "LT LF@is_less LF@start int@0\n"
-        "JUMPIFEQ $builtin$substr_error LF@is_less bool@true\n"
+        "JUMPIFEQ $builtin$subStr_error LF@is_less bool@true\n"
 
         "LT LF@is_less LF@end LF@start\n"
-        "JUMPIFEQ $builtin$substr_error LF@is_less bool@true\n"
+        "JUMPIFEQ $builtin$subStr_error LF@is_less bool@true\n"
 
         "DEFVAR LF@str\n"
         "POPS LF@str\n"
@@ -220,30 +279,30 @@ static void generate_builtin_substr(void)
         "LT LF@is_less LF@strlen LF@start\n"
         "EQ LF@is_equal LF@strlen LF@start\n"
         "OR LF@is_less_equal LF@is_less LF@is_equal\n"
-        "JUMPIFEQ $builtin$substr_error LF@is_less_equal bool@true\n"
+        "JUMPIFEQ $builtin$subStr_error LF@is_less_equal bool@true\n"
 
         "LT LF@is_less LF@strlen LF@end\n"
-        "JUMPIFEQ $builtin$substr_error LF@is_less bool@true\n"
+        "JUMPIFEQ $builtin$subStr_error LF@is_less bool@true\n"
 
         "DEFVAR LF@res\n"
         "MOVE LF@res string@\n"
         "DEFVAR LF@char\n"
         "DEFVAR LF@is_end\n"
 
-        "LABEL $builtin$substr_loop\n"
+        "LABEL $builtin$subStr_loop\n"
         "EQ LF@is_end LF@start LF@end\n"
-        "JUMPIFEQ $builtin$substr_end LF@is_end bool@true\n"
+        "JUMPIFEQ $builtin$subStr_end LF@is_end bool@true\n"
         "GETCHAR LF@char LF@str LF@start\n"
         "CONCAT LF@res LF@res LF@char\n"
         "ADD LF@start LF@start int@1\n"
-        "JUMP $builtin$substr_loop\n"
+        "JUMP $builtin$subStr_loop\n"
 
-        "LABEL $builtin$substr_end\n"
+        "LABEL $builtin$subStr_end\n"
         "PUSHS LF@res\n"
         "POPFRAME\n"
         "RETURN\n"
 
-        "LABEL $builtin$substr_error\n"
+        "LABEL $builtin$subStr_error\n"
         "EXIT int@40\n");
 }
 
