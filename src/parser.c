@@ -357,6 +357,7 @@ static int parse_param_list(Parser* p, AstNode** out_param_list)
 /* <type> -> TOK_KW_DOUBLE */
 /* <type> -> TOK_KW_STRING */
 /* <type> -> TOK_KW_UNIT  */
+/* <type> -> TOK_KW_BOOLEAN */
 static int parse_type(Parser* p, AstType* out_type)
 {
     switch (p->current_token.type) {
