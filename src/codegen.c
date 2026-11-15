@@ -45,6 +45,8 @@ static void generate_while_stmt(AstNode* stmt);
 static void generate_return_stmt(AstNode* stmt);
 static void generate_block(AstNode* stmt);
 static void print_bool_lit_value(AstNode* expr);
+static void generate_op_and(AstNode* left_child, AstNode* right_child, int id);
+static void generate_op_or(AstNode* left_child, AstNode* right_child, int id);
 
 void generate_expression(AstNode* expr)
 {
@@ -176,8 +178,19 @@ static void generate_var(AstNode* expr)
 
 static void generate_binary_kind(AstNode* expr)
 {
+    static int and_or_counter = 0;
     AstNode* left_child = expr->binary.left;
     AstNode* right_child = expr->binary.right;
+
+    if (expr->binary.op == AST_OP_AND) {
+        generate_op_and(left_child, right_child, and_or_counter++);
+        return;
+    }
+
+    if (expr->binary.op == AST_OP_OR) {
+        generate_op_or(left_child, right_child, and_or_counter++);
+        return;
+    }
 
     generate_expression(left_child);
     if (left_child->type == AST_TYPE_INT && right_child->type == AST_TYPE_DOUBLE) {
@@ -544,4 +557,32 @@ static void print_bool_lit_value(AstNode* expr)
     } else {
         printf("false");
     }
+}
+
+static void generate_op_and(AstNode* left_child, AstNode* right_child, int id)
+{
+    generate_expression(left_child);
+    printf("PUSHS bool@false\n");
+    printf("JUMPIFEQS $and_false_%d\n", id);
+
+    generate_expression(right_child);
+    printf("JUMP $and_end_%d\n", id);
+
+    printf("LABEL $and_false_%d\n", id);
+    printf("PUSHS bool@false\n");
+    printf("LABEL $and_end_%d\n", id);
+}
+
+static void generate_op_or(AstNode* left_child, AstNode* right_child, int id)
+{
+    generate_expression(left_child);
+    printf("PUSHS bool@true\n");
+    printf("JUMPIFEQS $or_true_%d\n", id);
+
+    generate_expression(right_child);
+    printf("JUMP $or_end_%d\n", id);
+
+    printf("LABEL $or_true_%d\n", id);
+    printf("PUSHS bool@true\n");
+    printf("LABEL $or_end_%d\n", id);
 }
