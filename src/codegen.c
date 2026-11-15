@@ -44,6 +44,7 @@ static void generate_if_stmt(AstNode* stmt);
 static void generate_while_stmt(AstNode* stmt);
 static void generate_return_stmt(AstNode* stmt);
 static void generate_block(AstNode* stmt);
+static void print_bool_lit_value(AstNode* expr);
 
 void generate_expression(AstNode* expr)
 {
@@ -59,6 +60,11 @@ void generate_expression(AstNode* expr)
         break;
     case AST_UNIT_LIT:
         printf("PUSHS nil@nil\n");
+        break;
+    case AST_BOOL_LIT:
+        printf("PUSHS bool@");
+        print_bool_lit_value(expr);
+        printf("\n");
         break;
     case AST_VAR:
         generate_var(expr);
@@ -261,6 +267,9 @@ static void generate_unary_kind(AstNode* expr)
     switch (expr->unary.op) {
     case AST_OP_NEG:
         generate_op_neg(expr->type);
+        break;
+    case AST_OP_NOT:
+        printf("NOTS\n");
         break;
     default:
         break;
@@ -525,5 +534,14 @@ static void generate_user_function_definitions(AstNode* root)
             }
             current_child = current_child->next;
         }
+    }
+}
+
+static void print_bool_lit_value(AstNode* expr)
+{
+    if (expr->bool_lit.value == true) {
+        printf("true");
+    } else {
+        printf("false");
     }
 }
