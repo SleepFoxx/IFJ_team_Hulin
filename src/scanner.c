@@ -347,6 +347,22 @@ int scanner_next(Token* token_out)
                     return make_token(token_out, TOK_NEQ);
                 } else {
                     unget_char(c);
+                    return make_token(token_out, TOK_NOT);
+                }
+            case '&':
+                c = next_char();
+                if (c == '&') {
+                    return make_token(token_out, TOK_AND);
+                } else {
+                    unget_char(c);
+                    return ERROR_LEXICAL;
+                }
+            case '|':
+                c = next_char();
+                if (c == '|') {
+                    return make_token(token_out, TOK_OR);
+                } else {
+                    unget_char(c);
                     return ERROR_LEXICAL;
                 }
             case '-':
