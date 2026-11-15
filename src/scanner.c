@@ -59,6 +59,9 @@ static const struct {
     { "val", TOK_KW_VAL },
     { "var", TOK_KW_VAR },
     { "while", TOK_KW_WHILE },
+    { "Boolean", TOK_KW_BOOLEAN },
+    { "true", TOK_KW_TRUE },
+    { "false", TOK_KW_FALSE },
 };
 
 static FILE* input = NULL;
