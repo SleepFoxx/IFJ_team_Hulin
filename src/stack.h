@@ -27,6 +27,9 @@ typedef enum {
     PREC_RPAR,
     PREC_ID,
     PREC_DOLLAR,
+    PREC_NOT,
+    PREC_AND,
+    PREC_OR,
     PREC_COUNT
 } PrecSymbol;
 

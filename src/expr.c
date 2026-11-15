@@ -17,21 +17,24 @@
  * Model: Claude Opus 5.5 medium effort
  */
 static const char prec_table[PREC_COUNT][PREC_COUNT] = {
-    { '<', '>', '>', '>', '>', '>', '>', '>', '>', '>', '>', '<', '>', '<', '>' },
-    { '<', '>', '>', '<', '<', '>', '>', '>', '>', '>', '>', '<', '>', '<', '>' },
-    { '<', '>', '>', '<', '<', '>', '>', '>', '>', '>', '>', '<', '>', '<', '>' },
-    { '<', '>', '>', '>', '>', '>', '>', '>', '>', '>', '>', '<', '>', '<', '>' },
-    { '<', '>', '>', '>', '>', '>', '>', '>', '>', '>', '>', '<', '>', '<', '>' },
-    { '<', '<', '<', '<', '<', ' ', ' ', ' ', ' ', '>', '>', '<', '>', '<', '>' },
-    { '<', '<', '<', '<', '<', ' ', ' ', ' ', ' ', '>', '>', '<', '>', '<', '>' },
-    { '<', '<', '<', '<', '<', ' ', ' ', ' ', ' ', '>', '>', '<', '>', '<', '>' },
-    { '<', '<', '<', '<', '<', ' ', ' ', ' ', ' ', '>', '>', '<', '>', '<', '>' },
-    { '<', '<', '<', '<', '<', '<', '<', '<', '<', ' ', ' ', '<', '>', '<', '>' },
-    { '<', '<', '<', '<', '<', '<', '<', '<', '<', ' ', ' ', '<', '>', '<', '>' },
-    { '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '=', '<', ' ' },
-    { ' ', '>', '>', '>', '>', '>', '>', '>', '>', '>', '>', ' ', '>', ' ', '>' },
-    { ' ', '>', '>', '>', '>', '>', '>', '>', '>', '>', '>', ' ', '>', ' ', '>' },
-    { '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', ' ', '<', ' ' },
+    { '<', '>', '>', '>', '>', '>', '>', '>', '>', '>', '>', '<', '>', '<', '>', '<', '>', '>' },
+    { '<', '>', '>', '<', '<', '>', '>', '>', '>', '>', '>', '<', '>', '<', '>', '<', '>', '>' },
+    { '<', '>', '>', '<', '<', '>', '>', '>', '>', '>', '>', '<', '>', '<', '>', '<', '>', '>' },
+    { '<', '>', '>', '>', '>', '>', '>', '>', '>', '>', '>', '<', '>', '<', '>', '<', '>', '>' },
+    { '<', '>', '>', '>', '>', '>', '>', '>', '>', '>', '>', '<', '>', '<', '>', '<', '>', '>' },
+    { '<', '<', '<', '<', '<', ' ', ' ', ' ', ' ', '>', '>', '<', '>', '<', '>', '<', '>', '>' },
+    { '<', '<', '<', '<', '<', ' ', ' ', ' ', ' ', '>', '>', '<', '>', '<', '>', '<', '>', '>' },
+    { '<', '<', '<', '<', '<', ' ', ' ', ' ', ' ', '>', '>', '<', '>', '<', '>', '<', '>', '>' },
+    { '<', '<', '<', '<', '<', ' ', ' ', ' ', ' ', '>', '>', '<', '>', '<', '>', '<', '>', '>' },
+    { '<', '<', '<', '<', '<', '<', '<', '<', '<', ' ', ' ', '<', '>', '<', '>', '<', '>', '>' },
+    { '<', '<', '<', '<', '<', '<', '<', '<', '<', ' ', ' ', '<', '>', '<', '>', '<', '>', '>' },
+    { '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '=', '<', ' ', '<', '<', '<' },
+    { ' ', '>', '>', '>', '>', '>', '>', '>', '>', '>', '>', ' ', '>', ' ', '>', ' ', '>', '>' },
+    { ' ', '>', '>', '>', '>', '>', '>', '>', '>', '>', '>', ' ', '>', ' ', '>', ' ', '>', '>' },
+    { '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', ' ', '<', ' ', '<', '<', '<' },
+    { '<', '>', '>', '>', '>', '>', '>', '>', '>', '>', '>', '<', '>', '<', '>', '<', '>', '>' },
+    { '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '>', '<', '>', '<', '>', '>' },
+    { '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '>', '<', '>', '<', '<', '>' },
 };
 
 static PrecSymbol token_to_prec(const Token* token, bool after)
@@ -61,10 +64,18 @@ static PrecSymbol token_to_prec(const Token* token, bool after)
         return PREC_LPAR;
     case TOK_RPAR:
         return PREC_RPAR;
+    case TOK_NOT:
+        return PREC_NOT;
+    case TOK_AND:
+        return PREC_AND;
+    case TOK_OR:
+        return PREC_OR;
     case TOK_ID:
     case TOK_INT:
     case TOK_DOUBLE:
     case TOK_STRING:
+    case TOK_KW_TRUE:
+    case TOK_KW_FALSE:
         return PREC_ID;
     default:
         return PREC_DOLLAR;
@@ -81,6 +92,10 @@ static AstNode* term_node(const Token* token)
         return create_int_lit_node(token->int_value, token->line);
     case TOK_DOUBLE:
         return create_double_lit_node(token->double_value, token->line);
+    case TOK_KW_TRUE:
+        return create_bool_lit_node(true, token->line);
+    case TOK_KW_FALSE:
+        return create_bool_lit_node(false, token->line);
     default:
         return create_string_lit_node(token->str_value, token->line);
     }
@@ -123,6 +138,10 @@ static AstOp binary_op(PrecSymbol symbol)
         return AST_OP_GE;
     case PREC_EQ:
         return AST_OP_EQ;
+    case PREC_AND:
+        return AST_OP_AND;
+    case PREC_OR:
+        return AST_OP_OR;
     default:
         return AST_OP_NEQ;
     }
@@ -131,7 +150,7 @@ static AstOp binary_op(PrecSymbol symbol)
 /* True for + - * / < <= > >= == != (in a row in PrecSymbol) */
 static bool is_binary(PrecSymbol symbol)
 {
-    return symbol >= PREC_PLUS && symbol <= PREC_NEQ;
+    return (symbol >= PREC_PLUS && symbol <= PREC_NEQ) || symbol == PREC_AND || symbol == PREC_OR;
 }
 
 static int reduce(Stack* stack)
@@ -162,6 +181,9 @@ static int reduce(Stack* stack)
         line = h[0].line;
     } else if (count == 2 && h[1].kind == ITEM_TERM && h[1].sym == PREC_UMINUS && h[0].kind == ITEM_EXPR) {
         result = create_unary_node(AST_OP_NEG, h[0].node, h[1].line);
+        line = h[1].line;
+    } else if (count == 2 && h[1].kind == ITEM_TERM && h[1].sym == PREC_NOT && h[0].kind == ITEM_EXPR) {
+        result = create_unary_node(AST_OP_NOT, h[0].node, h[1].line);
         line = h[1].line;
     } else if (count == 2 && h[1].kind == ITEM_TERM && h[1].sym == PREC_LPAR && h[0].kind == ITEM_TERM && h[0].sym == PREC_RPAR) {
         result = create_unit_lit_node(h[1].line);
