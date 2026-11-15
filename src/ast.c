@@ -9,6 +9,7 @@
 #include "ast.h"
 #include "error.h"
 
+#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -65,6 +66,7 @@ AstNode* create_func_node(const char* name, AstNode* first_param, AstType return
     node->func.return_type = return_type;
     node->func.is_main = is_main;
     node->func.block = block;
+    node->func.param_list_count = 1; // default value
 
     return node;
 }
@@ -169,6 +171,7 @@ AstNode* create_call_node(const char* name, AstNode* first_arg, int line)
 
     node->call.name = mem_string(name);
     node->call.first_arg = first_arg;
+    node->call.arg_list_count = 1; // default value
 
     return node;
 }
@@ -232,13 +235,93 @@ AstNode* create_return_node(AstNode* return_value, int line)
     return node;
 }
 
-/* helper */
+AstNode* create_bool_lit_node(bool value, int line)
+{
+    AstNode* node = create_new_node(AST_BOOL_LIT, line);
+
+    node->bool_lit.value = value;
+    node->type = AST_TYPE_BOOL;
+
+    return node;
+}
+
+AstNode* create_for_node(const char* loop_var_name, AstNode* from, AstNode* to, bool is_inclusive, AstNode* step, AstNode* conditions, AstNode* body, int line)
+{
+    AstNode* node = create_new_node(AST_FOR, line);
+
+    node->for_stmt.loop_var_name = mem_string(loop_var_name);
+    node->for_stmt.from = from;
+    node->for_stmt.to = to;
+    node->for_stmt.is_inclusive = is_inclusive;
+    node->for_stmt.step = step;
+    node->for_stmt.conditions = conditions;
+    node->for_stmt.body = body;
+
+    return node;
+}
+
+AstNode* create_member_node(AstNode* receiver, const char* member_name, AstNode* first_arg, bool has_parentheses, int line)
+{
+    AstNode* node = create_new_node(AST_MEMBER, line);
+
+    node->member.receiver = receiver;
+    node->member.member_name = mem_string(member_name);
+    node->member.first_arg = first_arg;
+    node->member.has_parentheses = has_parentheses;
+
+    return node;
+}
+
+/* helpers */
 void append_node(AstNode* head, AstNode* new_node)
 {
     while (head->next != NULL) {
         head = head->next;
     }
     head->next = new_node;
+}
+
+void ast_set_func_param_lists(AstNode* func_node, int param_list_count, const int* param_list_sizes)
+{
+    free(func_node->func.param_list_sizes);
+    func_node->func.param_list_count = param_list_count;
+    assert(param_list_count == 0 || param_list_sizes != NULL);
+
+    if (param_list_count > 0) {
+        func_node->func.param_list_sizes = malloc(param_list_count * sizeof(int));
+        if (!func_node->func.param_list_sizes) {
+            ast_internal_error("Memory allocation failed for function parameter list sizes.");
+        }
+        memcpy(func_node->func.param_list_sizes, param_list_sizes, param_list_count * sizeof(int));
+    } else {
+        func_node->func.param_list_sizes = NULL;
+    }
+}
+
+void ast_set_func_receiver(AstNode* func_node, const char* receiver_name, AstType receiver_type)
+{
+    free(func_node->func.receiver_name);
+    func_node->func.is_extension = true;
+    func_node->func.receiver_name = mem_string(receiver_name);
+    func_node->func.receiver_type = receiver_type;
+}
+
+void ast_set_call_arg_lists(AstNode* call_node, int arg_list_count, const int* arg_list_sizes)
+{
+    free(call_node->call.arg_list_sizes);
+    call_node->call.arg_list_count = arg_list_count;
+    assert(arg_list_count == 0 || arg_list_sizes != NULL);
+
+    if (arg_list_count > 0) {
+        call_node->call.arg_list_count = arg_list_count;
+        call_node->call.arg_list_sizes = malloc(arg_list_count * sizeof(int));
+        if (!call_node->call.arg_list_sizes) {
+            ast_internal_error("Memory allocation failed for call argument list sizes.");
+        }
+        memcpy(call_node->call.arg_list_sizes, arg_list_sizes, arg_list_count * sizeof(int));
+    } else {
+        call_node->call.arg_list_sizes = NULL;
+    }
 }
 
 /* destructor */
@@ -257,6 +340,8 @@ void free_ast(AstNode* node)
             free(node->func.name);
             free_ast(node->func.first_param);
             free_ast(node->func.block);
+            free(node->func.receiver_name);
+            free(node->func.param_list_sizes);
             break;
 
         case AST_PARAM:
@@ -321,6 +406,25 @@ void free_ast(AstNode* node)
         case AST_CALL:
             free(node->call.name);
             free_ast(node->call.first_arg);
+            free(node->call.arg_list_sizes);
+            break;
+
+        case AST_BOOL_LIT:
+            break;
+
+        case AST_FOR:
+            free(node->for_stmt.loop_var_name);
+            free_ast(node->for_stmt.from);
+            free_ast(node->for_stmt.to);
+            free_ast(node->for_stmt.step);
+            free_ast(node->for_stmt.conditions);
+            free_ast(node->for_stmt.body);
+            break;
+
+        case AST_MEMBER:
+            free_ast(node->member.receiver);
+            free(node->member.member_name);
+            free_ast(node->member.first_arg);
             break;
         }
 
