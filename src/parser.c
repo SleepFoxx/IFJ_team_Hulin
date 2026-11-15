@@ -641,7 +641,7 @@ static int parse_if_stmt(Parser* p, AstNode** out_if_stmt)
             return err;
         }
 
-        /*<else_body> -> <if_stmt> */
+        /* <else_body> -> <if_stmt> */
         /* <else_body> -> <block> */
         if (p->current_token.type == TOK_KW_IF) { /* else if */
             int else_line = current_line(p);
