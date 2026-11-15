@@ -17,9 +17,11 @@ static void generate_builtin_print(void);
 static void generate_builtin_read_line(void);
 static void generate_builtin_read_int(void);
 static void generate_builtin_read_double(void);
+static void generate_builtin_read_boolean(void);
 static void generate_builtin_to_str_int(void);
 static void generate_builtin_to_str_double(void);
 static void generate_builtin_to_str_unit(void);
+static void generate_builtin_to_str_bool(void);
 static void generate_builtin_to_int(void);
 static void generate_builtin_str_length(void);
 static void generate_builtin_substr(void);
@@ -34,9 +36,11 @@ void generate_builtin_function_definitions(void)
     generate_builtin_read_line();
     generate_builtin_read_int();
     generate_builtin_read_double();
+    generate_builtin_read_boolean();
     generate_builtin_to_str_int();
     generate_builtin_to_str_double();
     generate_builtin_to_str_unit();
+    generate_builtin_to_str_bool();
     generate_builtin_to_int();
     generate_builtin_str_length();
     generate_builtin_substr();
@@ -58,7 +62,15 @@ bool generate_builtin_call(AstNode* expr)
         return true;
     }
 
-    if (strcmp(name, "readInt") == 0 || strcmp(name, "readLine") == 0 || strcmp(name, "readDouble") == 0 || strcmp(name, "toInt") == 0 || strcmp(name, "strLength") == 0 || strcmp(name, "subStr") == 0 || strcmp(name, "ord") == 0 || strcmp(name, "chr") == 0) {
+    if (strcmp(name, "readInt") == 0
+        || strcmp(name, "readLine") == 0
+        || strcmp(name, "readDouble") == 0
+        || strcmp(name, "readBoolean") == 0
+        || strcmp(name, "toInt") == 0
+        || strcmp(name, "strLength") == 0
+        || strcmp(name, "subStr") == 0
+        || strcmp(name, "ord") == 0
+        || strcmp(name, "chr") == 0) {
 
         AstNode* current_arg = expr->call.first_arg;
         while (current_arg != NULL) {
@@ -97,6 +109,8 @@ static void generate_builtin_to_str_call(AstNode* expr)
         printf("CALL $builtin$toStrDouble\n");
     } else if (arg->type == AST_TYPE_UNIT) {
         printf("CALL $builtin$toStrUnit\n");
+    } else if (arg->type == AST_TYPE_BOOL) {
+        printf("CALL $builtin$toStrBool\n");
     }
 }
 
@@ -177,6 +191,27 @@ static void generate_builtin_read_double(void)
         "RETURN\n");
 }
 
+static void generate_builtin_read_boolean(void)
+{
+    printf(
+        "LABEL $builtin$readBoolean\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@val\n"
+        "READ LF@val bool\n"
+        "DEFVAR LF@type\n"
+        "TYPE LF@type LF@val\n"
+        "JUMPIFEQ $builtin$readBoolean_error LF@type string@nil\n"
+        "PUSHS LF@val\n"
+        "POPFRAME\n"
+        "RETURN\n"
+
+        "LABEL $builtin$readBoolean_error\n"
+        "PUSHS bool@false\n"
+        "POPFRAME\n"
+        "RETURN\n");
+}
+
 static void generate_builtin_to_str_int(void)
 {
     printf(
@@ -216,6 +251,25 @@ static void generate_builtin_to_str_unit(void)
         "DEFVAR LF@val\n"
         "POPS LF@val\n"
         "PUSHS string@()\n"
+        "POPFRAME\n"
+        "RETURN\n");
+}
+
+static void generate_builtin_to_str_bool(void)
+{
+    printf(
+        "LABEL $builtin$toStrBool\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@val\n"
+        "POPS LF@val\n"
+        "JUMPIFEQ $builtin$toStrBool_true LF@val bool@true\n"
+        "PUSHS string@false\n"
+        "POPFRAME\n"
+        "RETURN\n"
+
+        "LABEL $builtin$toStrBool_true\n"
+        "PUSHS string@true\n"
         "POPFRAME\n"
         "RETURN\n");
 }
