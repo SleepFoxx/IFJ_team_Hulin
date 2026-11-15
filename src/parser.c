@@ -372,6 +372,9 @@ static int parse_type(Parser* p, AstType* out_type)
     case TOK_KW_UNIT:
         *out_type = AST_TYPE_UNIT;
         break;
+    case TOK_KW_BOOLEAN:
+        *out_type = AST_TYPE_BOOL;
+        break;
     default:
         return ERROR_SYNTAX;
     }
@@ -594,7 +597,7 @@ static int parse_return_stmt(Parser* p, AstNode** out_return_stmt)
     return 0;
 }
 
-/* <if_stmt> -> TOK_KW_IF <expr> TOK_KW_THEN <block> TOK_KW_ELSE <block> */
+/* <if_stmt> -> TOK_KW_IF <expr> TOK_KW_THEN <block> <else_part> */
 static int parse_if_stmt(Parser* p, AstNode** out_if_stmt)
 {
     int err;
@@ -627,19 +630,39 @@ static int parse_if_stmt(Parser* p, AstNode** out_if_stmt)
         return err;
     }
 
-    err = token_expect(p, TOK_KW_ELSE);
-    if (err != 0) {
-        free_ast(condition);
-        free_ast(then_branch);
-        return err;
-    }
+    /* <else_part> -> TOK_KW_ELSE <else_body> */
+    /* <else_part> -> ε */
+    if (p->current_token.type == TOK_KW_ELSE) {
+        err = token_advance(p); // consume TOK_KW_ELSE
+        if (err != 0) {
+            free_ast(condition);
+            free_ast(then_branch);
+            return err;
+        }
 
-    err = parse_block(p, &else_branch);
-    if (err != 0) {
-        free_ast(condition);
-        free_ast(then_branch);
-        free_ast(else_branch);
-        return err;
+        /*<else_body> -> <if_stmt> */
+        /* <else_body> -> <block> */
+        if (p->current_token.type == TOK_KW_IF) { /* else if */
+            int else_line = current_line(p);
+            AstNode* nested_if = NULL;
+
+            err = parse_if_stmt(p, &nested_if);
+            if (err != 0) {
+                free_ast(condition);
+                free_ast(then_branch);
+                free_ast(nested_if);
+                return err;
+            }
+            else_branch = create_block_node(nested_if, else_line);
+        } else {
+            err = parse_block(p, &else_branch);
+            if (err != 0) {
+                free_ast(condition);
+                free_ast(then_branch);
+                free_ast(else_branch);
+                return err;
+            }
+        }
     }
 
     *out_if_stmt = create_if_node(condition, then_branch, else_branch, line);
@@ -851,6 +874,8 @@ static int parse_arg_list(Parser* p, AstNode** out_arg_list)
 /* <arg> -> TOK_DOUBLE */
 /* <arg> -> TOK_STRING */
 /* <arg> -> TOK_LPAR TOK_RPAR */
+/* <arg> -> TOK_KW_TRUE */
+/* <arg> -> TOK_KW_FALSE */
 static int parse_arg(Parser* p, AstNode** out_arg)
 {
     int err;
@@ -878,6 +903,12 @@ static int parse_arg(Parser* p, AstNode** out_arg)
             return ERROR_SYNTAX;
         }
         *out_arg = create_unit_lit_node(line);
+        break;
+    case TOK_KW_TRUE:
+        *out_arg = create_bool_lit_node(true, line);
+        break;
+    case TOK_KW_FALSE:
+        *out_arg = create_bool_lit_node(false, line);
         break;
 
     default:
