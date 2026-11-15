@@ -59,6 +59,9 @@ static const struct {
     { "val", TOK_KW_VAL },
     { "var", TOK_KW_VAR },
     { "while", TOK_KW_WHILE },
+    { "Boolean", TOK_KW_BOOLEAN },
+    { "true", TOK_KW_TRUE },
+    { "false", TOK_KW_FALSE },
 };
 
 static FILE* input = NULL;
@@ -342,6 +345,22 @@ int scanner_next(Token* token_out)
                 c = next_char();
                 if (c == '=') {
                     return make_token(token_out, TOK_NEQ);
+                } else {
+                    unget_char(c);
+                    return make_token(token_out, TOK_NOT);
+                }
+            case '&':
+                c = next_char();
+                if (c == '&') {
+                    return make_token(token_out, TOK_AND);
+                } else {
+                    unget_char(c);
+                    return ERROR_LEXICAL;
+                }
+            case '|':
+                c = next_char();
+                if (c == '|') {
+                    return make_token(token_out, TOK_OR);
                 } else {
                     unget_char(c);
                     return ERROR_LEXICAL;
