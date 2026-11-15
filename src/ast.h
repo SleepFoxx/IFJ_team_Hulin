@@ -36,7 +36,12 @@ typedef enum {
     AST_VAR,
     AST_UNARY,
     AST_BINARY,
-    AST_CALL
+    AST_CALL,
+
+    /* extenstions */
+    AST_FOR,
+    AST_BOOL_LIT,
+    AST_MEMBER
 
 } AstKind;
 
@@ -66,7 +71,13 @@ typedef enum {
     AST_OP_GT,
     AST_OP_GE,
     AST_OP_EQ,
-    AST_OP_NEQ
+    AST_OP_NEQ,
+
+    /* extensions */
+    AST_OP_AND,
+    AST_OP_OR,
+    AST_OP_NOT
+
 } AstOp;
 
 /* NODE STRUCTURE */
@@ -92,6 +103,11 @@ struct AstNode {
             AstType return_type;
             bool is_main;
             AstNode* block;
+            int param_list_count;
+            int* param_list_sizes;
+            bool is_extension;
+            char* receiver_name; /* NULL unless this is an extension */
+            AstType receiver_type; /* AST_TYPE_UNKNOWN unless this is an extension */
         } func;
 
         /* ast_param */
@@ -186,7 +202,33 @@ struct AstNode {
         struct {
             char* name;
             AstNode* first_arg;
+            int arg_list_count;
+            int* arg_list_sizes;
         } call;
+
+        /* ast_bool_lit */
+        struct {
+            bool value;
+        } bool_lit;
+
+        /* ast_for */
+        struct {
+            char* loop_var_name;
+            AstNode* from;
+            AstNode* to;
+            bool is_inclusive; /* true = to false = until */
+            AstNode* step; /* NULL if no step is given */
+            AstNode* conditions; /* linked list of conditions can be NULL */
+            AstNode* body;
+        } for_stmt;
+
+        /* ast_member */
+        struct {
+            AstNode* receiver;
+            char* member_name;
+            AstNode* first_arg;
+            bool has_parentheses; /* true if the member is called with parentheses false if its accessed as a property */
+        } member;
     };
 };
 
@@ -222,5 +264,15 @@ void append_node(AstNode* head, AstNode* new_node); /* head must not be NULL */
 
 /* destructor */
 void free_ast(AstNode* node);
+
+/* extensions */
+AstNode* create_bool_lit_node(bool value, int line);
+AstNode* create_for_node(const char* loop_var_name, AstNode* from, AstNode* to, bool is_inclusive, AstNode* step, AstNode* conditions, AstNode* body, int line);
+AstNode* create_member_node(AstNode* receiver, const char* member_name, AstNode* first_arg, bool has_parentheses, int line);
+
+/* extensions helpers */
+void ast_set_func_param_lists(AstNode* func_node, int param_list_count, const int* param_list_sizes);
+void ast_set_func_receiver(AstNode* func_node, const char* receiver_name, AstType receiver_type);
+void ast_set_call_arg_lists(AstNode* call_node, int arg_list_count, const int* arg_list_sizes);
 
 #endif
