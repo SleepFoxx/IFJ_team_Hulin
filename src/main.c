@@ -16,6 +16,7 @@
 #include "semantic.h"
 #include "symtable.h"
 
+/* Returns description of error */
 static const char* error_message(int code)
 {
     switch (code) {
@@ -42,6 +43,10 @@ static const char* error_message(int code)
     }
 }
 
+/* Reads IFJ26 program from stdin and writes IFJcode26 to stdout
+ * Returns 0 on success or the first error found
+ * Nothing on stdout in case of error, errors are on stderr
+ */
 int main(void)
 {
     AstNode* ast = NULL;
@@ -64,6 +69,7 @@ int main(void)
         goto cleanup;
     }
 
+    /* Code gen only runs if no errors occured */
     generate_code(ast);
     if (fflush(stdout) != 0 || ferror(stdout)) {
         err = ERROR_INTERNAL;
