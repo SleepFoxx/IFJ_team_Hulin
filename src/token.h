@@ -36,11 +36,14 @@ typedef enum {
     TOK_KW_UNIT,
     TOK_KW_VAL,
     TOK_KW_WHILE,
+    TOK_KW_TRUE,
+    TOK_KW_FALSE,
 
     /* Data types */
     TOK_KW_INT,
     TOK_KW_STRING,
     TOK_KW_VAR,
+    TOK_KW_BOOLEAN,
 
     /* Mathematical operators */
     TOK_PLUS,
@@ -60,6 +63,9 @@ typedef enum {
     TOK_COMMA,
     TOK_DOT,
     TOK_SEMICOLON,
+    TOK_NOT,
+    TOK_AND,
+    TOK_OR,
 } TokenType;
 
 /* Structure of a token */
