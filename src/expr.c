@@ -12,6 +12,7 @@
 #include "token.h"
 
 #include <stdbool.h>
+#include <stdlib.h>
 
 /* AI Prompt: "Skontroluj spravnost precedencnej tabulky podla mojho dokumentu Book1.xlsx. Ak najdes nejaku nezrovnalost upozorni ma"
  * Model: Claude Opus 5.5 medium effort
@@ -106,6 +107,61 @@ static int advance(Parser* parser)
 {
     token_free(&parser->current_token);
     return scanner_next(&parser->current_token);
+}
+
+static int expr_run(Parser* parser, AstNode* left, AstNode** out);
+
+/*
+ * Argument list of call, current token is the first one after '('
+ * every argument is full expression, ')' ends it
+ * On success, *out is the first argument
+ */
+static int call_args(Parser* parser, AstNode** out)
+{
+    AstNode* head = NULL;
+    AstNode* tail = NULL;
+    int err = 0;
+    *out = NULL;
+
+    while (parser->current_token.type != TOK_RPAR) {
+        AstNode* arg = NULL;
+        err = expr_run(parser, NULL, &arg);
+        if (err != 0) {
+            free_ast(head);
+            return err;
+        }
+        if (head == NULL) {
+            head = arg;
+        } else {
+            tail->next = arg;
+        }
+        tail = arg;
+
+        if (parser->current_token.type != TOK_COMMA) {
+            break;
+        }
+        int comma_line = parser->current_token.line;
+        err = advance(parser);
+        if (err != 0) {
+            free_ast(head);
+            return err;
+        }
+        if (parser->current_token.type == TOK_RPAR && parser->current_token.line <= comma_line) {
+            free_ast(head);
+            return ERROR_SYNTAX;
+        }
+    }
+    if (parser->current_token.type != TOK_RPAR) {
+        free_ast(head);
+        return ERROR_SYNTAX;
+    }
+    err = advance(parser);
+    if (err != 0) {
+        free_ast(head);
+        return err;
+    }
+    *out = head;
+    return 0;
 }
 
 /* Free the AST node of count items */
