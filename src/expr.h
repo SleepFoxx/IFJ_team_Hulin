@@ -19,10 +19,10 @@
  */
 int expr_parse(Parser* parser, AstNode** out);
 /*
- * Same as expr_parse but the parser took its first term
- * and passed it as left
- * Takes ownership of left, freed on error
+ * Same as expr_parse but the parser took its first token
+ * ID called name on line
+ * '(' after it = function call (FUNEXP), otherwise variable
  */
-int expr_parse_rest(Parser* parser, AstNode* left, AstNode** out);
+int expr_parse_id(Parser* parser, const char* name, int line, AstNode** out);
 
 #endif
