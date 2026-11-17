@@ -13,6 +13,7 @@
 
 #include <stdbool.h>
 #include <stdlib.h>
+#include <string.h>
 
 /* AI Prompt: "Skontroluj spravnost precedencnej tabulky podla mojho dokumentu Book1.xlsx. Ak najdes nejaku nezrovnalost upozorni ma"
  * Model: Claude Opus 5.5 medium effort
@@ -333,6 +334,13 @@ static int expr_run(Parser* parser, AstNode* left, AstNode** out)
 
         if (a == PREC_RPAR && depth == 0) {
             a = PREC_DOLLAR;
+        }
+
+        if (a == PREC_ID && after_operand && depth == 0 && parser->current_token.type == TOK_ID) {
+            const char* word = parser->current_token.str_value;
+            if (strcmp(word, "to") == 0 || strcmp(word, "until") == 0 || strcmp(word, "by") == 0) {
+                a = PREC_DOLLAR;
+            }
         }
 
         if (a == PREC_DOLLAR && b == PREC_DOLLAR) {
