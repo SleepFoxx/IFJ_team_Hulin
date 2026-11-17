@@ -153,6 +153,7 @@ static int builtin_functions(void)
         { "subStr", AST_TYPE_STRING, 3, p_sub_str },
         { "ord", AST_TYPE_INT, 2, p_ord },
         { "chr", AST_TYPE_STRING, 1, p_chr },
+        { "readBoolean", AST_TYPE_BOOL, 0, NULL },
     };
 
     for (size_t i = 0; i < sizeof(builtins) / sizeof(builtins[0]); i++) {
@@ -193,6 +194,7 @@ static AstType statement_result_type(AstNode* statement)
     case AST_DOUBLE_LIT:
     case AST_STRING_LIT:
     case AST_UNIT_LIT:
+    case AST_BOOL_LIT:
     case AST_VAR:
     case AST_UNARY:
     case AST_BINARY:
@@ -494,6 +496,9 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
     case AST_STRING_LIT:
         node->type = AST_TYPE_STRING;
         break;
+    case AST_BOOL_LIT:
+        node->type = AST_TYPE_BOOL;
+        break;
     case AST_UNIT_LIT:
         node->type = AST_TYPE_UNIT;
         break;
@@ -519,13 +524,24 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         }
         AstOp unary_op = node->unary.op;
         AstType operand = node->unary.operand->type;
-        if (unary_op == AST_OP_NEG) {
+        switch (unary_op) {
+        case AST_OP_NEG:
             if (operand != AST_TYPE_INT && operand != AST_TYPE_DOUBLE) {
                 return ERROR_TYPE_SEMANTIC;
             }
+            node->type = operand;
+            break;
+        case AST_OP_NOT:
+            if (operand != AST_TYPE_BOOL) {
+                return ERROR_TYPE_SEMANTIC;
+            }
+            node->type = AST_TYPE_BOOL;
+            break;
+        default:
+            return ERROR_INTERNAL;
+            break;
         }
 
-        node->type = operand;
     } break;
     case AST_BINARY: {
 
@@ -547,6 +563,7 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         bool both_double = (left == AST_TYPE_DOUBLE && right == AST_TYPE_DOUBLE);
         bool int_double = (left == AST_TYPE_INT && right == AST_TYPE_DOUBLE) || (left == AST_TYPE_DOUBLE && right == AST_TYPE_INT);
         bool both_unit = (left == AST_TYPE_UNIT && right == AST_TYPE_UNIT);
+        bool both_bool = (left == AST_TYPE_BOOL && right == AST_TYPE_BOOL);
 
         switch (binary_op) {
         case AST_OP_ADD:
@@ -571,6 +588,14 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
                 return ERROR_TYPE_SEMANTIC;
             }
             break;
+        case AST_OP_AND:
+        case AST_OP_OR:
+            if (both_bool) {
+                node->type = AST_TYPE_BOOL;
+            } else {
+                return ERROR_TYPE_SEMANTIC;
+            }
+            break;
         case AST_OP_LT:
         case AST_OP_LE:
         case AST_OP_GT:
@@ -583,7 +608,7 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
             break;
         case AST_OP_EQ:
         case AST_OP_NEQ:
-            if (both_string || both_int || int_double || both_double || both_unit) {
+            if (both_string || both_int || int_double || both_double || both_unit || both_bool) {
                 node->type = AST_TYPE_BOOL;
             } else {
                 return ERROR_TYPE_SEMANTIC;
