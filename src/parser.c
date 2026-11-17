@@ -84,8 +84,6 @@ static int parse_while_stmt(Parser* p, AstNode** out_while_stmt);
 static int parse_id_stmt(Parser* p, AstNode** out_id_stmt);
 static int parse_expr_or_call(Parser* p, AstNode** out_expr_or_call);
 static int parse_call_or_rest(Parser* p, const char* name, int line, AstNode** out_call_or_rest);
-static int parse_arg_list(Parser* p, AstNode** out_arg_list);
-static int parse_arg(Parser* p, AstNode** out_arg);
 static int parse_func_list(Parser* p, AstNode** out_func_list);
 static int parse_func_def(Parser* p, AstNode** out_func_def);
 static int parse_param_list(Parser* p, AstNode** out_param_list);
@@ -762,165 +760,16 @@ static int parse_id_stmt(Parser* p, AstNode** out_id_stmt)
 }
 
 /* <expr_or_call> -> TOK_ID <call_or_rest> */
-/* <expr_or_call> -> <expr_nonid> */
 static int parse_expr_or_call(Parser* p, AstNode** out_expr_or_call)
 {
-    if (p->current_token.type != TOK_ID) {
-        return expr_parse(p, out_expr_or_call);
-    }
-
-    int err;
-    int line = current_line(p);
-    char* name = mem_string(p->current_token.str_value);
-
-    if (name == NULL) {
-        return ERROR_INTERNAL;
-    }
-
-    err = token_advance(p); // consume TOK_ID
-    if (err != 0) {
-        free(name);
-        return err;
-    }
-
-    if (err == 0) {
-        err = parse_call_or_rest(p, name, line, out_expr_or_call);
-    }
-
-    free(name);
-    return err;
+    return expr_parse(p, out_expr_or_call);
 }
 
-/* <call_or_rest> -> TOK_LPAR <arg_list> TOK_RPAR */
-/* <call_or_rest> -> <expr_rest> */
+/* <call_or_rest>: ID consumed, call or variable */
 static int parse_call_or_rest(Parser* p, const char* name, int line, AstNode** out_call_or_rest)
 {
-    int err;
-
     if (name == NULL) {
         return ERROR_INTERNAL;
     }
-
-    if (p->current_token.type == TOK_LPAR) {
-        AstNode* arg_list = NULL;
-        err = token_advance(p); // consume TOK_LPAR
-        if (err != 0) {
-            free_ast(arg_list);
-            return err;
-        }
-        err = parse_arg_list(p, &arg_list);
-        if (err != 0) {
-            free_ast(arg_list);
-            return err;
-        }
-        err = token_expect(p, TOK_RPAR);
-        if (err != 0) {
-            free_ast(arg_list);
-            return err;
-        }
-
-        *out_call_or_rest = create_call_node(name, arg_list, line);
-        return 0;
-    }
-
-    /* <expr_rest>: (with ε) , precedence parser takes over */
-    AstNode* var_node = create_var_node(name, line);
-    return expr_parse_rest(p, var_node, out_call_or_rest);
-}
-
-/* <arg_list> -> <arg> <arg_tail> */
-/* <arg_list> -> ε */
-static int parse_arg_list(Parser* p, AstNode** out_arg_list)
-{
-    int err;
-    AstNode* head = NULL;
-    AstNode* tail = NULL;
-
-    while (p->current_token.type != TOK_RPAR) {
-        AstNode* arg = NULL;
-        err = parse_arg(p, &arg);
-        if (err != 0) {
-            free_ast(arg);
-            free_ast(head);
-            return err;
-        }
-        list_push(&head, &tail, arg);
-
-        if (p->current_token.type != TOK_COMMA) {
-            break;
-        }
-
-        int comma_line = current_line(p);
-        err = token_advance(p); // consume TOK_COMMA
-        if (err != 0) {
-            free_ast(head);
-            return err;
-        }
-
-        if (p->current_token.type == TOK_RPAR) {
-            if (current_line(p) <= comma_line) {
-                free_ast(head);
-                return ERROR_SYNTAX;
-            }
-            break; // allow trailing comma before closing )
-        }
-    }
-
-    *out_arg_list = head;
-    return 0;
-}
-
-/* <arg> -> TOK_ID */
-/* <arg> -> TOK_INT */
-/* <arg> -> TOK_DOUBLE */
-/* <arg> -> TOK_STRING */
-/* <arg> -> TOK_LPAR TOK_RPAR */
-/* <arg> -> TOK_KW_TRUE */
-/* <arg> -> TOK_KW_FALSE */
-static int parse_arg(Parser* p, AstNode** out_arg)
-{
-    int err;
-    int line = current_line(p);
-
-    switch (p->current_token.type) {
-    case TOK_ID:
-        *out_arg = create_var_node(p->current_token.str_value, line);
-        break;
-    case TOK_INT:
-        *out_arg = create_int_lit_node(p->current_token.int_value, line);
-        break;
-    case TOK_DOUBLE:
-        *out_arg = create_double_lit_node(p->current_token.double_value, line);
-        break;
-    case TOK_STRING:
-        *out_arg = create_string_lit_node(p->current_token.str_value, line);
-        break;
-    case TOK_LPAR:
-        err = token_advance(p); // consume TOK_LPAR
-        if (err != 0) {
-            return err;
-        }
-        if (p->current_token.type != TOK_RPAR) {
-            return ERROR_SYNTAX;
-        }
-        *out_arg = create_unit_lit_node(line);
-        break;
-    case TOK_KW_TRUE:
-        *out_arg = create_bool_lit_node(true, line);
-        break;
-    case TOK_KW_FALSE:
-        *out_arg = create_bool_lit_node(false, line);
-        break;
-
-    default:
-        return ERROR_SYNTAX;
-    }
-
-    err = token_advance(p);
-    if (err != 0) {
-        free_ast(*out_arg);
-        *out_arg = NULL;
-        return err;
-    }
-    return 0;
+    return expr_parse_id(p, name, line, out_call_or_rest);
 }

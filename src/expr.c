@@ -12,6 +12,7 @@
 #include "token.h"
 
 #include <stdbool.h>
+#include <stdlib.h>
 
 /* AI Prompt: "Skontroluj spravnost precedencnej tabulky podla mojho dokumentu Book1.xlsx. Ak najdes nejaku nezrovnalost upozorni ma"
  * Model: Claude Opus 5.5 medium effort
@@ -106,6 +107,112 @@ static int advance(Parser* parser)
 {
     token_free(&parser->current_token);
     return scanner_next(&parser->current_token);
+}
+
+static int expr_run(Parser* parser, AstNode* left, AstNode** out);
+
+/*
+ * Argument list of call, current token is the first one after '('
+ * every argument is full expression, ')' ends it
+ * On success, *out is the first argument
+ */
+static int call_args(Parser* parser, AstNode** out)
+{
+    AstNode* head = NULL;
+    AstNode* tail = NULL;
+    int err = 0;
+    *out = NULL;
+
+    while (parser->current_token.type != TOK_RPAR) {
+        AstNode* arg = NULL;
+        err = expr_run(parser, NULL, &arg);
+        if (err != 0) {
+            free_ast(head);
+            return err;
+        }
+        if (head == NULL) {
+            head = arg;
+        } else {
+            tail->next = arg;
+        }
+        tail = arg;
+
+        if (parser->current_token.type != TOK_COMMA) {
+            break;
+        }
+        int comma_line = parser->current_token.line;
+        err = advance(parser);
+        if (err != 0) {
+            free_ast(head);
+            return err;
+        }
+        if (parser->current_token.type == TOK_RPAR && parser->current_token.line <= comma_line) {
+            free_ast(head);
+            return ERROR_SYNTAX;
+        }
+    }
+    if (parser->current_token.type != TOK_RPAR) {
+        free_ast(head);
+        return ERROR_SYNTAX;
+    }
+    err = advance(parser);
+    if (err != 0) {
+        free_ast(head);
+        return err;
+    }
+    *out = head;
+    return 0;
+}
+
+/*
+ * Operand that starts with id, id itself is consumed
+ * '(' after it = call (FUNEXP), otherwise variable
+ */
+static int id_operand(Parser* parser, const char* name, int line, AstNode** out)
+{
+    *out = NULL;
+    if (parser->current_token.type != TOK_LPAR) {
+        *out = create_var_node(name, line);
+        return 0;
+    }
+
+    AstNode* args = NULL;
+    int err = advance(parser);
+    if (err == 0) {
+        err = call_args(parser, &args);
+    }
+    if (err != 0) {
+        return err;
+    }
+    *out = create_call_node(name, args, line);
+    return 0;
+}
+
+/* Curr token is an operand, build its node */
+static int operand(Parser* parser, AstNode** out)
+{
+    *out = NULL;
+    if (parser->current_token.type != TOK_ID) {
+        AstNode* node = term_node(&parser->current_token);
+        int err = advance(parser);
+        if (err != 0) {
+            free_ast(node);
+            return err;
+        }
+        *out = node;
+        return 0;
+    }
+
+    char* name = parser->current_token.str_value;
+    int line = parser->current_token.line;
+    parser->current_token.str_value = NULL;
+
+    int err = advance(parser);
+    if (err == 0) {
+        err = id_operand(parser, name, line, out);
+    }
+    free(name);
+    return err;
 }
 
 /* Free the AST node of count items */
@@ -218,10 +325,15 @@ static int expr_run(Parser* parser, AstNode* left, AstNode** out)
     }
 
     bool after_operand = (left != NULL);
+    int depth = 0;
 
     while (true) {
         PrecSymbol a = token_to_prec(&parser->current_token, after_operand);
         PrecSymbol b = stack_top_term(&stack)->sym;
+
+        if (a == PREC_RPAR && depth == 0) {
+            a = PREC_DOLLAR;
+        }
 
         if (a == PREC_DOLLAR && b == PREC_DOLLAR) {
             if (stack.top == 2 && stack.items[1].kind == ITEM_EXPR) {
@@ -239,16 +351,24 @@ static int expr_run(Parser* parser, AstNode* left, AstNode** out)
             if (rel == '<') {
                 err = stack_insert_handle(&stack);
             }
+            AstNode* node = NULL;
+            int line = parser->current_token.line;
             if (err == 0) {
-                AstNode* node = (a == PREC_ID) ? term_node(&parser->current_token) : NULL;
-                err = stack_push(&stack, (StackItem) { .kind = ITEM_TERM, .sym = a, .node = node, .line = parser->current_token.line });
+                err = (a == PREC_ID) ? operand(parser, &node) : advance(parser);
+            }
+            if (err == 0) {
+                err = stack_push(&stack, (StackItem) { .kind = ITEM_TERM, .sym = a, .node = node, .line = line });
                 if (err != 0) {
                     free_ast(node);
                 }
             }
             if (err == 0) {
                 after_operand = (a == PREC_ID || a == PREC_RPAR);
-                err = advance(parser);
+                if (a == PREC_LPAR) {
+                    depth++;
+                } else if (a == PREC_RPAR) {
+                    depth--;
+                }
             }
         } else if (rel == '>') {
             err = reduce(&stack);
@@ -268,7 +388,13 @@ int expr_parse(Parser* parser, AstNode** out)
     return expr_run(parser, NULL, out);
 }
 
-int expr_parse_rest(Parser* parser, AstNode* left, AstNode** out)
+int expr_parse_id(Parser* parser, const char* name, int line, AstNode** out)
 {
+    AstNode* left = NULL;
+    *out = NULL;
+    int err = id_operand(parser, name, line, &left);
+    if (err != 0) {
+        return err;
+    }
     return expr_run(parser, left, out);
 }
