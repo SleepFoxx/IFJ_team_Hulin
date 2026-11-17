@@ -191,7 +191,7 @@ static int parse_func_list(Parser* p, AstNode** out_func_list)
     return 0;
 }
 
-/* <func_def> -> <main_annot> TOK_KW_DEF TOK_ID TOK_LPAR <param_list> TOK_RPAR <ret_type> TOK_ASSIGN <func_body> */
+/* <func_def> -> <main_annot> TOK_KW_DEF TOK_ID TOK_LPAR <param_lists> TOK_RPAR <ret_type> TOK_ASSIGN <func_body> */
 static int parse_func_def(Parser* p, AstNode** out_func_def)
 {
     int err;
@@ -200,6 +200,9 @@ static int parse_func_def(Parser* p, AstNode** out_func_def)
     AstType return_type = AST_TYPE_UNKNOWN;
     char* func_name = NULL;
     AstNode* param_list = NULL;
+    AstNode* param_tail = NULL;
+    int param_list_count = 0;
+    int* param_list_sizes = NULL;
     AstNode* block = NULL;
 
     /* <main_annot> -> TOK_AT_MAIN <opt_newline> */
@@ -240,24 +243,65 @@ static int parse_func_def(Parser* p, AstNode** out_func_def)
         return err;
     }
 
-    err = token_expect(p, TOK_LPAR);
-    if (err != 0) {
-        free(func_name);
-        return err;
-    }
+    /* <param_lists> -> TOK_LPAR <param_list> TOK_RPAR <param_lists> */
+    /* <param_lists> -> ε */
+    while (p->current_token.type == TOK_LPAR) {
+        err = token_advance(p); // consume TOK_LPAR
+        if (err != 0) {
+            free(func_name);
+            free(param_list_sizes);
+            free_ast(param_list);
+            return err;
+        }
 
-    err = parse_param_list(p, &param_list);
-    if (err != 0) {
-        free(func_name);
-        free_ast(param_list);
-        return err;
-    }
+        AstNode* current_params = NULL;
+        err = parse_param_list(p, &current_params);
+        if (err != 0) {
+            free(func_name);
+            free(param_list_sizes);
+            free_ast(param_list);
+            free_ast(current_params);
+            return err;
+        }
 
-    err = token_expect(p, TOK_RPAR);
-    if (err != 0) {
-        free(func_name);
-        free_ast(param_list);
-        return err;
+        err = token_expect(p, TOK_RPAR);
+        if (err != 0) {
+            free(func_name);
+            free(param_list_sizes);
+            free_ast(param_list);
+            free_ast(current_params);
+            return err;
+        }
+
+        int count = 0;
+        for (AstNode* node = current_params; node != NULL; node = node->next) {
+            count++;
+        }
+
+        if (current_params != NULL) {
+            if (param_list == NULL) {
+                param_list = current_params;
+            } else {
+                param_tail->next = current_params;
+            }
+
+            AstNode* last = current_params;
+            while (last->next != NULL) {
+                last = last->next;
+            }
+            param_tail = last;
+        }
+
+        int* new_sizes = realloc(param_list_sizes, (param_list_count + 1) * sizeof(int));
+        if (new_sizes == NULL) {
+            free(func_name);
+            free(param_list_sizes);
+            free_ast(param_list);
+            return ERROR_INTERNAL;
+        }
+
+        param_list_sizes = new_sizes;
+        param_list_sizes[param_list_count++] = count;
     }
 
     /* <ret_type> -> TOK_COLON <type> */
@@ -266,6 +310,7 @@ static int parse_func_def(Parser* p, AstNode** out_func_def)
         err = token_advance(p);
         if (err != 0) {
             free(func_name);
+            free(param_list_sizes);
             free_ast(param_list);
             return err;
         }
@@ -273,6 +318,7 @@ static int parse_func_def(Parser* p, AstNode** out_func_def)
         err = parse_type(p, &return_type);
         if (err != 0) {
             free(func_name);
+            free(param_list_sizes);
             free_ast(param_list);
             return err;
         }
@@ -281,6 +327,7 @@ static int parse_func_def(Parser* p, AstNode** out_func_def)
     err = token_expect(p, TOK_ASSIGN);
     if (err != 0) {
         free(func_name);
+        free(param_list_sizes);
         free_ast(param_list);
         return err;
     }
@@ -288,13 +335,18 @@ static int parse_func_def(Parser* p, AstNode** out_func_def)
     err = parse_func_body(p, &block);
     if (err != 0) {
         free(func_name);
+        free(param_list_sizes);
         free_ast(param_list);
         free_ast(block);
         return err;
     }
 
-    *out_func_def = create_func_node(func_name, param_list, return_type, is_main, block, line);
+    AstNode* func_node = create_func_node(func_name, param_list, return_type, is_main, block, line);
+    ast_set_func_param_lists(func_node, param_list_count, param_list_sizes);
+
+    *out_func_def = func_node;
     free(func_name);
+    free(param_list_sizes);
 
     return 0;
 }
