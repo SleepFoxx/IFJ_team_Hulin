@@ -681,28 +681,51 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         AstType result_type;
         char* name = node->member.member_name;
         AstType receiver_type = node->member.receiver->type;
+        bool paretheses = node->member.has_parentheses;
+        bool has_args = node->member.first_arg != NULL;
 
         if (receiver_type == AST_TYPE_UNKNOWN) {
             return ERROR_TYPE_SEMANTIC;
         }
 
-        if (strcmp(name, "toString") == 0) {
-            result_type = AST_TYPE_STRING;
-        } else if (strcmp(name, "toInt") == 0) {
-            if (receiver_type != AST_TYPE_DOUBLE) {
-                return ERROR_TYPE_SEMANTIC;
+        if (strcmp(name, "length") == 0) {
+            if (paretheses || has_args) {
+                return ERROR_UNDEFINED_SEMANTIC;
             }
-            result_type = AST_TYPE_INT;
-        } else if (strcmp(name, "floor") == 0) {
-            if (receiver_type != AST_TYPE_DOUBLE) {
-                return ERROR_TYPE_SEMANTIC;
-            }
-            result_type = AST_TYPE_DOUBLE;
-        } else if (strcmp(name, "length") == 0) {
             if (receiver_type != AST_TYPE_STRING) {
                 return ERROR_TYPE_SEMANTIC;
             }
             result_type = AST_TYPE_INT;
+        } else if (strcmp(name, "toString") == 0) {
+            if (!paretheses) {
+                return ERROR_UNDEFINED_SEMANTIC;
+            }
+            if (has_args) {
+                return ERROR_FUNCTION_SEMANTIC;
+            }
+            result_type = AST_TYPE_STRING;
+        } else if (strcmp(name, "toInt") == 0) {
+            if (!paretheses) {
+                return ERROR_UNDEFINED_SEMANTIC;
+            }
+            if (has_args) {
+                return ERROR_FUNCTION_SEMANTIC;
+            }
+            if (receiver_type != AST_TYPE_DOUBLE && receiver_type != AST_TYPE_INT) {
+                return ERROR_TYPE_SEMANTIC;
+            }
+            result_type = AST_TYPE_INT;
+        } else if (strcmp(name, "floor") == 0) {
+            if (!paretheses) {
+                return ERROR_UNDEFINED_SEMANTIC;
+            }
+            if (has_args) {
+                return ERROR_FUNCTION_SEMANTIC;
+            }
+            if (receiver_type != AST_TYPE_DOUBLE) {
+                return ERROR_TYPE_SEMANTIC;
+            }
+            result_type = AST_TYPE_DOUBLE;
         } else {
             return ERROR_UNDEFINED_SEMANTIC;
         }
