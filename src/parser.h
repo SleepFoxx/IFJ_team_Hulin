@@ -14,6 +14,7 @@
 
 typedef struct {
     Token current_token;
+    TokenType last_consumed;
 } Parser;
 
 int parse_program(AstNode** out_ast);

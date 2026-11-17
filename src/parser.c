@@ -53,6 +53,7 @@ static void list_push(AstNode** head, AstNode** tail, AstNode* node)
 /* frees the current token and loads the next one */
 static int token_advance(Parser* p)
 {
+    p->last_consumed = p->current_token.type;
     token_free(&p->current_token);
     return scanner_next(&p->current_token);
 }
@@ -75,11 +76,27 @@ static int eol_expect(Parser* p)
     return ERROR_SYNTAX;
 }
 
+static int stmt_end(Parser* p)
+{
+    if (p->last_consumed == TOK_DEDENT) {
+        return 0;
+    }
+    return eol_expect(p);
+}
+
+static bool is_word(const Parser* p, const char* word)
+{
+    return p->current_token.type == TOK_ID && strcmp(p->current_token.str_value, word) == 0;
+}
+
 static int parse_block(Parser* p, AstNode** out_block);
 static int parse_stmt(Parser* p, AstNode** out_stmt);
 static int parse_var_def(Parser* p, AstNode** out_var_def);
 static int parse_return_stmt(Parser* p, AstNode** out_return_stmt);
-static int parse_if_stmt(Parser* p, AstNode** out_if_stmt);
+static int parse_if(Parser* p, bool is_expr, AstNode** out_if);
+static int parse_branch(Parser* p, AstNode** out_branch);
+static int parse_inline_stmt(Parser* p, AstNode** out_inline_stmt);
+static int parse_for(Parser* p, AstNode** out_for);
 static int parse_while_stmt(Parser* p, AstNode** out_while_stmt);
 static int parse_id_stmt(Parser* p, AstNode** out_id_stmt);
 static int parse_expr_or_call(Parser* p, AstNode** out_expr_or_call);
@@ -399,10 +416,12 @@ static int parse_func_body(Parser* p, AstNode** out_func_body)
         return err;
     }
 
-    err = token_expect(p, TOK_NEWLINE);
-    if (err != 0) {
-        free_ast(expr_or_call);
-        return err;
+    if (p->last_consumed != TOK_DEDENT) {
+        err = token_expect(p, TOK_NEWLINE);
+        if (err != 0) {
+            free_ast(expr_or_call);
+            return err;
+        }
     }
 
     *out_func_body = create_block_node(expr_or_call, line);
@@ -451,43 +470,58 @@ static int parse_block(Parser* p, AstNode** out_block)
 }
 
 /* <stmt> -> <var_def> */
-/* <stmt> -> <return_stmt> */
-/* <stmt> -> <if_stmt> */
+/* <stmt> -> <return_stmt> <eol> */
+/* <stmt> -> <if_stmt> <eol> */
 /* <stmt> -> <while_stmt> */
-/* <stmt> -> <id_stmt> */
+/* <stmt> -> <id_stmt> <eol> */
 /* <stmt> -> <expr_nonid> <eol> */
+/* <stmt> -> <for_stmt> <eol> */
+/* eol not needed when statement ends with a block */
 static int parse_stmt(Parser* p, AstNode** out_stmt)
 {
+    AstNode* node = NULL;
+    bool may_end_with_block = true;
+    int err;
+
     switch (p->current_token.type) {
     case TOK_KW_VAL:
     case TOK_KW_VAR:
         return parse_var_def(p, out_stmt);
     case TOK_KW_RETURN:
-        return parse_return_stmt(p, out_stmt);
+        err = parse_return_stmt(p, &node);
+        break;
     case TOK_KW_IF:
-        return parse_if_stmt(p, out_stmt);
+        err = parse_if(p, false, &node);
+        break;
     case TOK_KW_WHILE:
         return parse_while_stmt(p, out_stmt);
     case TOK_ID:
-        return parse_id_stmt(p, out_stmt);
+        if (is_word(p, "for")) {
+            err = parse_for(p, &node);
+        } else {
+            err = parse_id_stmt(p, &node);
+        }
+        break;
     default: {
-        AstNode* expr_nonid = NULL;
-        int err = expr_parse(p, &expr_nonid);
-        if (err != 0) {
-            free_ast(expr_nonid);
-            return err;
-        }
-
-        err = eol_expect(p);
-        if (err != 0) {
-            free_ast(expr_nonid);
-            return err;
-        }
-
-        *out_stmt = expr_nonid;
-        return 0;
+        may_end_with_block = false;
+        err = expr_parse(p, &node);
+        break;
     }
     }
+
+    if (err != 0) {
+        free_ast(node);
+        return err;
+    }
+
+    err = may_end_with_block ? stmt_end(p) : eol_expect(p);
+    if (err != 0) {
+        free_ast(node);
+        return err;
+    }
+
+    *out_stmt = node;
+    return 0;
 }
 
 /* <var_def> -> <mutability> TOK_ID <opt_type> TOK_ASSIGN <expr_or_call> <eol> */
@@ -503,6 +537,7 @@ static int parse_var_def(Parser* p, AstNode** out_var_def)
     } else {
         return ERROR_SYNTAX;
     }
+
     AstType declared_type = AST_TYPE_UNKNOWN;
     char* var_name = NULL;
     AstNode* initial_value = NULL;
@@ -515,8 +550,8 @@ static int parse_var_def(Parser* p, AstNode** out_var_def)
     if (p->current_token.type != TOK_ID) {
         return ERROR_SYNTAX;
     }
-    var_name = mem_string(p->current_token.str_value);
 
+    var_name = mem_string(p->current_token.str_value);
     if (var_name == NULL) {
         return ERROR_INTERNAL;
     }
@@ -526,6 +561,7 @@ static int parse_var_def(Parser* p, AstNode** out_var_def)
         free(var_name);
         return err;
     }
+
     /* <opt_type> -> TOK_COLON <type> */
     /* <opt_type> -> ε */
     if (p->current_token.type == TOK_COLON) {
@@ -554,7 +590,7 @@ static int parse_var_def(Parser* p, AstNode** out_var_def)
         return err;
     }
 
-    err = eol_expect(p);
+    err = stmt_end(p);
     if (err != 0) {
         free(var_name);
         free_ast(initial_value);
@@ -566,7 +602,7 @@ static int parse_var_def(Parser* p, AstNode** out_var_def)
     return 0;
 }
 
-/* <return_stmt> -> TOK_KW_RETURN <return_val> <eol> */
+/* <return_stmt> -> TOK_KW_RETURN <return_val> */
 static int parse_return_stmt(Parser* p, AstNode** out_return_stmt)
 {
     int err;
@@ -586,18 +622,74 @@ static int parse_return_stmt(Parser* p, AstNode** out_return_stmt)
         }
     }
 
-    err = eol_expect(p);
-    if (err != 0) {
-        free_ast(return_value);
-        return err;
-    }
-
     *out_return_stmt = create_return_node(return_value, line);
     return 0;
 }
 
-/* <if_stmt> -> TOK_KW_IF <expr> TOK_KW_THEN <block> <else_part> */
-static int parse_if_stmt(Parser* p, AstNode** out_if_stmt)
+/* <branch> -> <block> */
+/* <branch> -> <inline_stmt> */
+static int parse_branch(Parser* p, AstNode** out_branch)
+{
+    if (p->current_token.type == TOK_NEWLINE) {
+        return parse_block(p, out_branch);
+    }
+
+    int line = current_line(p);
+    AstNode* stmt = NULL;
+
+    int err = parse_inline_stmt(p, &stmt);
+    if (err != 0) {
+        free_ast(stmt);
+        return err;
+    }
+
+    *out_branch = create_block_node(stmt, line);
+    return 0;
+}
+
+/* <inline_stmt> -> <return_stmt> */
+/* <inline_stmt> -> <id_stmt> */
+/* <inline_stmt> -> <expr_or_call> */
+static int parse_inline_stmt(Parser* p, AstNode** out_inline_stmt)
+{
+    switch (p->current_token.type) {
+    case TOK_KW_RETURN:
+        return parse_return_stmt(p, out_inline_stmt);
+    case TOK_ID:
+        return parse_id_stmt(p, out_inline_stmt);
+    default:
+        return parse_expr_or_call(p, out_inline_stmt);
+    }
+}
+
+static int skip_newline_before_else(Parser* p)
+{
+    if (p->current_token.type != TOK_NEWLINE) {
+        return 0;
+    }
+
+    Token newline = p->current_token;
+    int err = token_advance(p);
+    if (err != 0) {
+        return err;
+    }
+
+    if (p->current_token.type == TOK_KW_ELSE) {
+        return 0;
+    }
+
+    /* not an else -> give the token back and restore newline */
+    err = scanner_unget(&p->current_token);
+    if (err != 0) {
+        return err;
+    }
+
+    p->current_token = newline;
+    return 0;
+}
+
+/* <if_stmt> -> TOK_KW_IF <expr> TOK_KW_THEN <branch> <else_part> */
+static int parse_if(Parser* p, bool is_expr, AstNode** out_if)
 {
     int err;
     int line = current_line(p);
@@ -622,15 +714,25 @@ static int parse_if_stmt(Parser* p, AstNode** out_if_stmt)
         return err;
     }
 
-    err = parse_block(p, &then_branch);
+    bool then_is_inline = (p->current_token.type != TOK_NEWLINE);
+
+    err = parse_branch(p, &then_branch);
     if (err != 0) {
         free_ast(condition);
         free_ast(then_branch);
         return err;
     }
 
+    if (then_is_inline) {
+        err = skip_newline_before_else(p);
+        if (err != 0) {
+            free_ast(condition);
+            free_ast(then_branch);
+            return err;
+        }
+    }
+
     /* <else_part> -> TOK_KW_ELSE <else_body> */
-    /* <else_part> -> ε */
     if (p->current_token.type == TOK_KW_ELSE) {
         err = token_advance(p); // consume TOK_KW_ELSE
         if (err != 0) {
@@ -639,22 +741,21 @@ static int parse_if_stmt(Parser* p, AstNode** out_if_stmt)
             return err;
         }
 
-        /* <else_body> -> <if_stmt> */
-        /* <else_body> -> <block> */
         if (p->current_token.type == TOK_KW_IF) { /* else if */
             int else_line = current_line(p);
             AstNode* nested_if = NULL;
 
-            err = parse_if_stmt(p, &nested_if);
+            err = parse_if(p, is_expr, &nested_if);
             if (err != 0) {
                 free_ast(condition);
                 free_ast(then_branch);
                 free_ast(nested_if);
                 return err;
             }
+
             else_branch = create_block_node(nested_if, else_line);
         } else {
-            err = parse_block(p, &else_branch);
+            err = parse_branch(p, &else_branch);
             if (err != 0) {
                 free_ast(condition);
                 free_ast(then_branch);
@@ -662,9 +763,149 @@ static int parse_if_stmt(Parser* p, AstNode** out_if_stmt)
                 return err;
             }
         }
+    } else if (is_expr) {
+        /* <else_part> -> ε is not allowed in an expression */
+        free_ast(condition);
+        free_ast(then_branch);
+        return ERROR_SYNTAX;
     }
 
-    *out_if_stmt = create_if_node(condition, then_branch, else_branch, line);
+    *out_if = create_if_node(condition, then_branch, else_branch, line);
+    return 0;
+}
+
+/* <for_stmt> -> for <for_header> TOK_KW_DO <branch> */
+/* <for_header> -> <generator> <guards> */
+static int parse_for(Parser* p, AstNode** out_for)
+{
+    int err;
+    int line = current_line(p);
+    char* var_name = NULL;
+    AstNode* from = NULL;
+    AstNode* to = NULL;
+    AstNode* step = NULL;
+    AstNode* guards = NULL;
+    AstNode* guards_tail = NULL;
+    AstNode* body = NULL;
+    bool is_inclusive = true;
+    bool is_multiline = false;
+
+    err = token_advance(p); // consume "for"
+    if (err != 0) {
+        return err;
+    }
+
+    if (p->current_token.type == TOK_NEWLINE) {
+        is_multiline = true;
+        err = token_advance(p);
+        if (err != 0) {
+            return err;
+        }
+
+        err = token_expect(p, TOK_INDENT);
+        if (err != 0) {
+            return err;
+        }
+    }
+
+    /* <generator> -> TOK_ID TOK_LT TOK_MINUS <expr> (to | until) <expr> <opt_by> */
+    if (p->current_token.type != TOK_ID) {
+        return ERROR_SYNTAX;
+    }
+
+    var_name = mem_string(p->current_token.str_value);
+    if (var_name == NULL) {
+        return ERROR_INTERNAL;
+    }
+
+    err = token_advance(p);
+    if (err == 0) {
+        err = token_expect(p, TOK_LT);
+    }
+
+    if (err == 0) {
+        err = token_expect(p, TOK_MINUS);
+    }
+
+    if (err == 0) {
+        err = expr_parse(p, &from);
+    }
+
+    if (err == 0 && !is_word(p, "to") && !is_word(p, "until")) {
+        err = ERROR_SYNTAX;
+    }
+
+    if (err == 0) {
+        is_inclusive = is_word(p, "to");
+        err = token_advance(p);
+    }
+
+    if (err == 0) {
+        err = expr_parse(p, &to);
+    }
+
+    if (err == 0 && is_word(p, "by")) {
+        err = token_advance(p);
+        if (err == 0) {
+            err = expr_parse(p, &step);
+        }
+    }
+
+    /* <guards> -> <guard> <guards> */
+    /* <guards> -> ε */
+
+    if (err == 0 && is_multiline) {
+        err = token_expect(p, TOK_NEWLINE);
+    }
+
+    while (err == 0 && p->current_token.type == TOK_KW_IF) {
+        AstNode* guard = NULL;
+
+        err = token_advance(p); // consume TOK_KW_IF
+        if (err == 0) {
+            err = expr_parse(p, &guard);
+        }
+
+        if (err == 0 && is_multiline) {
+            err = token_expect(p, TOK_NEWLINE);
+        }
+
+        if (err == 0) {
+            if (guards == NULL) {
+                guards = guard;
+            } else {
+                guards_tail->next = guard;
+            }
+            guards_tail = guard;
+        } else {
+            free_ast(guard);
+        }
+    }
+
+    if (err == 0 && is_multiline) {
+        err = token_expect(p, TOK_DEDENT);
+    }
+
+    if (err == 0) {
+        err = token_expect(p, TOK_KW_DO);
+    }
+
+    if (err == 0) {
+        err = parse_branch(p, &body);
+    }
+
+    if (err != 0) {
+        free(var_name);
+        free_ast(from);
+        free_ast(to);
+        free_ast(step);
+        free_ast(guards);
+        free_ast(body);
+        return err;
+    }
+
+    *out_for = create_for_node(var_name, from, to, is_inclusive, step, guards, body, line);
+    free(var_name);
     return 0;
 }
 
@@ -705,8 +946,8 @@ static int parse_while_stmt(Parser* p, AstNode** out_while_stmt)
 }
 
 /* <id_stmt> -> TOK_ID <id_tail> */
-/* <id_tail> -> TOK_ASSIGN <expr_or_call> <eol> */
-/* <id_tail> -> <call_or_rest> <eol> */
+/* <id_tail> -> TOK_ASSIGN <expr_or_call> */
+/* <id_tail> -> <call_or_rest> */
 static int parse_id_stmt(Parser* p, AstNode** out_id_stmt)
 {
     int err;
@@ -730,6 +971,7 @@ static int parse_id_stmt(Parser* p, AstNode** out_id_stmt)
             free(id_name);
             return err;
         }
+
         AstNode* value = NULL;
         err = parse_expr_or_call(p, &value);
         if (err != 0) {
@@ -747,21 +989,19 @@ static int parse_id_stmt(Parser* p, AstNode** out_id_stmt)
         }
     }
 
-    err = eol_expect(p);
-    if (err != 0) {
-        free(id_name);
-        free_ast(node);
-        return err;
-    }
-
     free(id_name);
     *out_id_stmt = node;
     return 0;
 }
 
 /* <expr_or_call> -> TOK_ID <call_or_rest> */
+/* <expr_or_call> -> <expr_nonid> */
+/* <expr_or_call> -> <if_stmt> */
 static int parse_expr_or_call(Parser* p, AstNode** out_expr_or_call)
 {
+    if (p->current_token.type == TOK_KW_IF) {
+        return parse_if(p, true, out_expr_or_call);
+    }
     return expr_parse(p, out_expr_or_call);
 }
 
