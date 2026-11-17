@@ -245,9 +245,9 @@ static int parse_func_def(Parser* p, AstNode** out_func_def)
 
     /* <param_lists> -> TOK_LPAR <param_list> TOK_RPAR <param_lists> */
     /* <param_lists> -> ε */
-    while(p->current_token.type == TOK_LPAR){
-        err =token_advance(p); // consume TOK_LPAR
-        if(err != 0){
+    while (p->current_token.type == TOK_LPAR) {
+        err = token_advance(p); // consume TOK_LPAR
+        if (err != 0) {
             free(func_name);
             free(param_list_sizes);
             free_ast(param_list);
@@ -256,7 +256,7 @@ static int parse_func_def(Parser* p, AstNode** out_func_def)
 
         AstNode* current_params = NULL;
         err = parse_param_list(p, &current_params);
-        if(err != 0){
+        if (err != 0) {
             free(func_name);
             free(param_list_sizes);
             free_ast(param_list);
@@ -265,7 +265,7 @@ static int parse_func_def(Parser* p, AstNode** out_func_def)
         }
 
         err = token_expect(p, TOK_RPAR);
-        if(err != 0){
+        if (err != 0) {
             free(func_name);
             free(param_list_sizes);
             free_ast(param_list);
@@ -274,26 +274,26 @@ static int parse_func_def(Parser* p, AstNode** out_func_def)
         }
 
         int count = 0;
-        for(AstNode* node = current_params;node != NULL; node = node->next){
+        for (AstNode* node = current_params; node != NULL; node = node->next) {
             count++;
         }
 
-        if(current_params != NULL){
-            if(param_list == NULL){
+        if (current_params != NULL) {
+            if (param_list == NULL) {
                 param_list = current_params;
             } else {
                 param_tail->next = current_params;
             }
 
             AstNode* last = current_params;
-            while(last->next != NULL){
+            while (last->next != NULL) {
                 last = last->next;
             }
             param_tail = last;
         }
 
-        int* new_sizes = realloc(param_list_sizes,(param_list_count + 1) * sizeof(int));
-        if (new_sizes == NULL){
+        int* new_sizes = realloc(param_list_sizes, (param_list_count + 1) * sizeof(int));
+        if (new_sizes == NULL) {
             free(func_name);
             free(param_list_sizes);
             free_ast(param_list);
