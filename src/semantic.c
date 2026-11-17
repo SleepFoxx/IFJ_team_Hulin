@@ -30,7 +30,8 @@ static int builtin_functions(void);
 static AstNode* last_statement(AstNode* block);
 static AstType statement_result_type(AstNode* statement);
 static bool all_branches_return(AstNode* statement);
-static bool all_branches_unit(AstNode* statement);
+static AstType branch_type(AstNode* branch);
+static AstType merge_branch_types(AstType left, AstType right);
 
 static int analyze_function(AstNode* node)
 {
@@ -96,24 +97,21 @@ static int analyze_function_body(AstNode* node, SymbolTableEntry* entry, symtabl
     }
 
     AstType declared = node->func.return_type;
-    AstType result;
-
-    if (last->kind == AST_IF) {
-        if (declared == AST_TYPE_UNIT || all_branches_return(last)) {
-            return 0;
-        }
-        if (declared != AST_TYPE_UNKNOWN || !all_branches_unit(last)) {
-            return ERROR_TYPE_SEMANTIC;
-        }
-        result = AST_TYPE_UNIT;
-    } else {
-        result = statement_result_type(last);
+    if(declared == AST_TYPE_UNIT){
+        return 0;
+    }
+    if(last->kind == AST_IF && all_branches_return(last)){
+        return 0;
     }
 
+    AstType result = statement_result_type(last);
+    if (result == AST_TYPE_UNKNOWN) {
+        return ERROR_TYPE_SEMANTIC;
+    }
     if (declared == AST_TYPE_UNKNOWN) {
         node->func.return_type = result;
         entry->type = result;
-    } else if (declared != AST_TYPE_UNIT && !is_type_compatible(declared, result)) {
+    } else if (!is_type_compatible(declared, result)) {
         return ERROR_TYPE_SEMANTIC;
     }
     return 0;
@@ -121,6 +119,9 @@ static int analyze_function_body(AstNode* node, SymbolTableEntry* entry, symtabl
 
 static bool is_type_compatible(AstType expected, AstType actual)
 {
+    if (actual == AST_TYPE_UNKNOWN || actual == AST_TYPE_ANY) {
+        return false;
+    }
     if (expected == AST_TYPE_ANY) {
         return true;
     }
@@ -181,6 +182,9 @@ static AstNode* last_statement(AstNode* block)
     if (block == NULL) {
         return NULL;
     }
+    if (block->kind != AST_BLOCK) {
+        return block;
+    }
     AstNode* statement = block->block.first_statement;
     while (statement != NULL && statement->next != NULL) {
         statement = statement->next;
@@ -201,6 +205,7 @@ static AstType statement_result_type(AstNode* statement)
     case AST_BINARY:
     case AST_CALL:
     case AST_MEMBER:
+    case AST_IF:
         return statement->type;
     default:
         return AST_TYPE_UNIT;
@@ -222,19 +227,31 @@ static bool all_branches_return(AstNode* statement)
     return false;
 }
 
-static bool all_branches_unit(AstNode* statement)
-{
-    if (statement == NULL) {
-        return true;
+static AstType branch_type(AstNode* branch){
+    AstNode* last = last_statement(branch);
+    if(last == NULL){
+        return AST_TYPE_UNIT;
     }
-    if (statement->kind == AST_RETURN) {
-        return false;
+    if(last->kind == AST_RETURN){
+        return AST_TYPE_ANY;
     }
-    if (statement->kind == AST_IF) {
-        return all_branches_unit(last_statement(statement->if_stmt.then_branch))
-            && all_branches_unit(last_statement(statement->if_stmt.else_branch));
+    return statement_result_type(last);
+}
+
+static AstType merge_branch_types(AstType left, AstType right){
+    if (left == AST_TYPE_ANY) {
+        return right;
     }
-    return statement_result_type(statement) == AST_TYPE_UNIT;
+    if (right == AST_TYPE_ANY) {
+        return left;
+    }
+    if (left == right) {
+        return left;
+    }
+    if ((left == AST_TYPE_INT && right == AST_TYPE_DOUBLE) || (left == AST_TYPE_DOUBLE && right == AST_TYPE_INT)) {
+        return AST_TYPE_DOUBLE;
+    }
+    return AST_TYPE_UNKNOWN;
 }
 
 int semantic_analysis(AstNode* node, symtable_t* symtable)
@@ -388,6 +405,9 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
                 }
                 variable_def.type = node->var_def.declared_type;
             } else {
+                if (expr_type == AST_TYPE_UNKNOWN || expr_type == AST_TYPE_ANY) {
+                    return ERROR_TYPE_SEMANTIC;
+                }
                 variable_def.type = expr_type;
             }
             variable_def.is_defined = true;
@@ -447,6 +467,11 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         if (error != 0) {
             return error;
         }
+
+        AstType then_type = branch_type(node->if_stmt.then_branch);
+        AstType else_type = node->if_stmt.else_branch == NULL ? AST_TYPE_UNIT : branch_type(node->if_stmt.else_branch);
+
+        node->type = merge_branch_types(then_type, else_type);
         break;
     case AST_WHILE:
         error = semantic_analysis(node->while_stmt.condition, symtable);
@@ -681,7 +706,7 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         AstType result_type;
         char* name = node->member.member_name;
         AstType receiver_type = node->member.receiver->type;
-        bool paretheses = node->member.has_parentheses;
+        bool parentheses = node->member.has_parentheses;
         bool has_args = node->member.first_arg != NULL;
 
         if (receiver_type == AST_TYPE_UNKNOWN) {
@@ -689,7 +714,7 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         }
 
         if (strcmp(name, "length") == 0) {
-            if (paretheses || has_args) {
+            if (parentheses || has_args) {
                 return ERROR_UNDEFINED_SEMANTIC;
             }
             if (receiver_type != AST_TYPE_STRING) {
@@ -697,7 +722,7 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
             }
             result_type = AST_TYPE_INT;
         } else if (strcmp(name, "toString") == 0) {
-            if (!paretheses) {
+            if (!parentheses) {
                 return ERROR_UNDEFINED_SEMANTIC;
             }
             if (has_args) {
@@ -705,7 +730,7 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
             }
             result_type = AST_TYPE_STRING;
         } else if (strcmp(name, "toInt") == 0) {
-            if (!paretheses) {
+            if (!parentheses) {
                 return ERROR_UNDEFINED_SEMANTIC;
             }
             if (has_args) {
@@ -716,7 +741,7 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
             }
             result_type = AST_TYPE_INT;
         } else if (strcmp(name, "floor") == 0) {
-            if (!paretheses) {
+            if (!parentheses) {
                 return ERROR_UNDEFINED_SEMANTIC;
             }
             if (has_args) {
