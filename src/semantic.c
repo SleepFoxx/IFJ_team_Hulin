@@ -7,6 +7,7 @@
  */
 
 #include <stdlib.h>
+#include <string.h>
 
 #include "ast.h"
 #include "error.h"
@@ -199,6 +200,7 @@ static AstType statement_result_type(AstNode* statement)
     case AST_UNARY:
     case AST_BINARY:
     case AST_CALL:
+    case AST_MEMBER:
         return statement->type;
     default:
         return AST_TYPE_UNIT;
@@ -670,6 +672,41 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         }
 
         node->type = func->type;
+    } break;
+    case AST_MEMBER: {
+        error = semantic_analysis(node->member.receiver, symtable);
+        if (error != 0) {
+            return error;
+        }
+        AstType result_type;
+        char* name = node->member.member_name;
+        AstType receiver_type = node->member.receiver->type;
+
+        if (receiver_type == AST_TYPE_UNKNOWN) {
+            return ERROR_TYPE_SEMANTIC;
+        }
+
+        if (strcmp(name, "toString") == 0) {
+            result_type = AST_TYPE_STRING;
+        } else if (strcmp(name, "toInt") == 0) {
+            if (receiver_type != AST_TYPE_DOUBLE) {
+                return ERROR_TYPE_SEMANTIC;
+            }
+            result_type = AST_TYPE_INT;
+        } else if (strcmp(name, "floor") == 0) {
+            if (receiver_type != AST_TYPE_DOUBLE) {
+                return ERROR_TYPE_SEMANTIC;
+            }
+            result_type = AST_TYPE_DOUBLE;
+        } else if (strcmp(name, "length") == 0) {
+            if (receiver_type != AST_TYPE_STRING) {
+                return ERROR_TYPE_SEMANTIC;
+            }
+            result_type = AST_TYPE_INT;
+        } else {
+            return ERROR_UNDEFINED_SEMANTIC;
+        }
+        node->type = result_type;
     } break;
     default:
         return ERROR_INTERNAL;
