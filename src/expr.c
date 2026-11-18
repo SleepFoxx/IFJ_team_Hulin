@@ -166,6 +166,61 @@ static int call_args(Parser* parser, AstNode** out)
 }
 
 /*
+ * Argument lists in a row
+ * all args go into one gain
+ * no ')' *count = 0, caller frees *sizes
+ */
+static int arg_lists(Parser* parser, AstNode** first_arg, int* count, int** sizes)
+{
+    AstNode* head = NULL;
+    AstNode* tail = NULL;
+    int* list_sizes = NULL;
+    int lists = 0;
+    *first_arg = NULL;
+    *count = 0;
+    *sizes = NULL;
+
+    while (parser->current_token.type == TOK_LPAR) {
+        int* bigger = realloc(list_sizes, (lists + 1) * sizeof(int));
+        if (bigger == NULL) {
+            free(list_sizes);
+            free_ast(head);
+            return ERROR_INTERNAL;
+        }
+        list_sizes = bigger;
+
+        AstNode* args = NULL;
+        int err = advance(parser);
+        if (err == 0) {
+            err = call_args(parser, &args);
+        }
+        if (err != 0) {
+            free(list_sizes);
+            free_ast(head);
+            return err;
+        }
+        if (args != NULL) {
+            if (head == NULL) {
+                head = args;
+            } else {
+                tail->next = args;
+            }
+        }
+        int size = 0;
+        for (AstNode* arg = args; arg != NULL; arg = arg->next) {
+            tail = arg;
+            size++;
+        }
+        list_sizes[lists++] = size;
+    }
+
+    *first_arg = head;
+    *count = lists;
+    *sizes = list_sizes;
+    return 0;
+}
+
+/*
  * Operand that starts with id, id itself is consumed
  * '(' after it = call (FUNEXP), otherwise variable
  */
@@ -178,14 +233,15 @@ static int id_operand(Parser* parser, const char* name, int line, AstNode** out)
     }
 
     AstNode* args = NULL;
-    int err = advance(parser);
-    if (err == 0) {
-        err = call_args(parser, &args);
-    }
+    int count = 0;
+    int* sizes = NULL;
+    int err = arg_lists(parser, &args, &count, &sizes);
     if (err != 0) {
         return err;
     }
     *out = create_call_node(name, args, line);
+    ast_set_call_arg_lists(*out, count, sizes);
+    free(sizes);
     return 0;
 }
 
