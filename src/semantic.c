@@ -863,46 +863,36 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
             return ERROR_TYPE_SEMANTIC;
         }
 
-        if (strcmp(name, "length") == 0) {
-            if (parentheses || has_args) {
-                return ERROR_UNDEFINED_SEMANTIC;
-            }
+        bool is_length = (strcmp(name, "length") == 0);
+        bool is_to_string = (strcmp(name, "toString") == 0);
+        bool is_to_int = (strcmp(name, "toInt") == 0);
+        bool is_floor = (strcmp(name, "floor") == 0);
+
+        if(!is_length && !is_to_string && !is_to_int && !is_floor){
+            return ERROR_UNDEFINED_SEMANTIC;
+        }
+
+        if(parentheses && has_args){
+            return ERROR_FUNCTION_SEMANTIC;
+        }
+
+        if (is_length) {
             if (receiver_type != AST_TYPE_STRING) {
                 return ERROR_TYPE_SEMANTIC;
             }
             result_type = AST_TYPE_INT;
-        } else if (strcmp(name, "toString") == 0) {
-            if (!parentheses) {
-                return ERROR_UNDEFINED_SEMANTIC;
-            }
-            if (has_args) {
-                return ERROR_FUNCTION_SEMANTIC;
-            }
+        } else if (is_to_string) {
             result_type = AST_TYPE_STRING;
-        } else if (strcmp(name, "toInt") == 0) {
-            if (!parentheses) {
-                return ERROR_UNDEFINED_SEMANTIC;
-            }
-            if (has_args) {
-                return ERROR_FUNCTION_SEMANTIC;
-            }
+        } else if (is_to_int) {
             if (receiver_type != AST_TYPE_DOUBLE && receiver_type != AST_TYPE_INT) {
                 return ERROR_TYPE_SEMANTIC;
             }
             result_type = AST_TYPE_INT;
-        } else if (strcmp(name, "floor") == 0) {
-            if (!parentheses) {
-                return ERROR_UNDEFINED_SEMANTIC;
-            }
-            if (has_args) {
-                return ERROR_FUNCTION_SEMANTIC;
-            }
+        } else if (is_floor) {
             if (receiver_type != AST_TYPE_DOUBLE) {
                 return ERROR_TYPE_SEMANTIC;
             }
             result_type = AST_TYPE_DOUBLE;
-        } else {
-            return ERROR_UNDEFINED_SEMANTIC;
         }
         node->type = result_type;
     } break;
