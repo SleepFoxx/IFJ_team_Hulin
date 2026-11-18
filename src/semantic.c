@@ -32,6 +32,12 @@ static AstType statement_result_type(AstNode* statement);
 static bool all_branches_return(AstNode* statement);
 static AstType branch_type(AstNode* branch);
 static AstType merge_branch_types(AstType left, AstType right);
+static int cnt_nodes(const AstNode* first);
+static int list_size_at_index(int list_cnt, const int* sizes, int index, int total);
+static int func_list_cnt(const SymbolTableEntry* func);
+static int func_list_size(const SymbolTableEntry* func, int index);
+static int resolve_func(SymbolTableEntry* func);
+static int check_call_arguments(AstNode* node, SymbolTableEntry* func, symtable_t* symtable);
 
 static int analyze_function(AstNode* node)
 {
@@ -256,6 +262,97 @@ static AstType merge_branch_types(AstType left, AstType right)
     return AST_TYPE_UNKNOWN;
 }
 
+static int cnt_nodes(const AstNode* first)
+{
+    int cnt = 0;
+    while (first != NULL) {
+        cnt++;
+        first = first->next;
+    }
+    return cnt;
+}
+
+static int list_size_at_index(int list_cnt, const int* sizes, int index, int total)
+{
+    if (sizes != NULL) {
+        return sizes[index];
+    }
+    return (list_cnt == 1 && index == 0) ? total : 0;
+}
+
+static int func_list_cnt(const SymbolTableEntry* func)
+{
+    if (func->ast_node == NULL) {
+        return 1;
+    }
+    return func->ast_node->func.param_list_count;
+}
+
+static int func_list_size(const SymbolTableEntry* func, int index)
+{
+    if (func->ast_node == NULL) {
+        return (index == 0) ? func->param_count : 0;
+    }
+    return list_size_at_index(func->ast_node->func.param_list_count, func->ast_node->func.param_list_sizes, index, func->param_count);
+}
+
+static int resolve_func(SymbolTableEntry* func)
+{
+    if (func->is_analyzing) {
+        for (FuncFrame* frame = current_frame; frame != NULL; frame = frame->prev) {
+            if (frame->entry->type == AST_TYPE_UNKNOWN) {
+                return ERROR_TYPE_SEMANTIC;
+            }
+            if (frame->entry == func) {
+                break;
+            }
+        }
+        return 0;
+    }
+    if (!func->is_analyzed) {
+        return analyze_function(func->ast_node);
+    }
+    return 0;
+}
+
+static int check_call_arguments(AstNode* node, SymbolTableEntry* func, symtable_t* symtable)
+{
+    for (AstNode* arg = node->call.first_arg; arg != NULL; arg = arg->next) {
+        int error = semantic_analysis(arg, symtable);
+        if (error != 0) {
+            return error;
+        }
+    }
+
+    int arg_cnt = cnt_nodes(node->call.first_arg);
+    int lists = func_list_cnt(func);
+    if (node->call.arg_list_count != lists || arg_cnt != func->param_count) {
+        return ERROR_FUNCTION_SEMANTIC;
+    }
+    for (int i = 0; i < lists; i++) {
+        int arg_size = list_size_at_index(node->call.arg_list_count, node->call.arg_list_sizes, i, arg_cnt);
+        if (arg_size != func_list_size(func, i)) {
+            return ERROR_FUNCTION_SEMANTIC;
+        }
+    }
+
+    bool is_builtin = (func->ast_node == NULL);
+    AstNode* param = is_builtin ? NULL : func->ast_node->func.first_param;
+    int idx = 0;
+    for (AstNode* arg = node->call.first_arg; arg != NULL; arg = arg->next) {
+        AstType expected = is_builtin ? func->params[idx].type : param->param.param_type;
+        if (!is_type_compatible(expected, arg->type)) {
+            return ERROR_FUNCTION_SEMANTIC;
+        }
+
+        if (!is_builtin) {
+            param = param->next;
+        }
+        idx++;
+    }
+    return 0;
+}
+
 int semantic_analysis(AstNode* node, symtable_t* symtable)
 {
     if (node == NULL) {
@@ -454,7 +551,6 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         entry->is_defined = true;
     } break;
     case AST_IF: {
-
         error = semantic_analysis(node->if_stmt.condition, symtable);
         if (error != 0) {
             return error;
@@ -600,7 +696,28 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         // Read variable type
         SymbolTableEntry* var = symtable_lookup(symtable, node->var.name);
         if (var == NULL) {
-            return ERROR_UNDEFINED_SEMANTIC;
+            SymbolTableEntry* func = symtable_lookup(functions, node->var.name);
+            if (func == NULL) {
+                return ERROR_UNDEFINED_SEMANTIC;
+            }
+
+            if (func_list_cnt(func) != 0) {
+                return ERROR_FUNCTION_SEMANTIC;
+            }
+
+            error = resolve_func(func);
+            if (error != 0) {
+                return error;
+            }
+
+            char* name = node->var.name;
+            node->kind = AST_CALL;
+            node->call.name = name;
+            node->call.first_arg = NULL;
+            node->call.arg_list_count = 0;
+            node->call.arg_list_sizes = NULL;
+            node->type = func->type;
+            break;
         }
         if (var->is_defined == false) {
             return ERROR_TYPE_SEMANTIC;
@@ -719,48 +836,14 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
             return ERROR_UNDEFINED_SEMANTIC;
         }
 
-        if (func->is_analyzing) {
-            for (FuncFrame* frame = current_frame; frame != NULL; frame = frame->prev) {
-                if (frame->entry->type == AST_TYPE_UNKNOWN) {
-                    return ERROR_TYPE_SEMANTIC;
-                }
-                if (frame->entry == func) {
-                    break;
-                }
-            }
-        } else if (!func->is_analyzed) {
-            error = analyze_function(func->ast_node);
-            if (error != 0) {
-                return error;
-            }
+        error = resolve_func(func);
+        if (error != 0) {
+            return error;
         }
 
-        bool is_builtin = (func->ast_node == NULL);
-        AstNode* param = is_builtin ? NULL : func->ast_node->func.first_param;
-        int arg_count = 0;
-
-        for (AstNode* arg = node->call.first_arg; arg != NULL; arg = arg->next) {
-            error = semantic_analysis(arg, symtable);
-            if (error != 0) {
-                return error;
-            }
-            if (arg_count >= func->param_count) {
-                return ERROR_FUNCTION_SEMANTIC;
-            }
-
-            AstType expected = is_builtin ? func->params[arg_count].type : param->param.param_type;
-            if (!is_type_compatible(expected, arg->type)) {
-                return ERROR_FUNCTION_SEMANTIC;
-            }
-
-            if (!is_builtin) {
-                param = param->next;
-            }
-            arg_count++;
-        }
-
-        if (arg_count != func->param_count) {
-            return ERROR_FUNCTION_SEMANTIC;
+        error = check_call_arguments(node, func, symtable);
+        if (error != 0) {
+            return error;
         }
 
         node->type = func->type;
