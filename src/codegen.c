@@ -580,6 +580,16 @@ static void generate_main_func(AstNode* func_node)
     printf("EXIT int@0\n");
 }
 
+static const char* ast_type_to_string(AstType type) {
+    switch (type) {
+        case AST_TYPE_INT:    return "Int";
+        case AST_TYPE_DOUBLE: return "Double";
+        case AST_TYPE_STRING: return "String";
+        case AST_TYPE_BOOL:   return "Bool";
+        case AST_TYPE_UNIT:   return "Unit";
+        default:              return "Unknown";
+    }
+}
 static void generate_func(AstNode* func_node)
 {
     current_func_node = func_node;
@@ -589,16 +599,13 @@ static void generate_func(AstNode* func_node)
     }
 
     if (func_node->func.is_extension) {
-        printf("LABEL $ext$%s\n", func_node->func.name);
+        const char* type_str = ast_type_to_string(func_node->func.receiver_type);
+        printf("LABEL $ext$%s_%s\n", type_str, func_node->func.name);
     } else {
         printf("LABEL $fn$%s\n", func_node->func.name);
     }
     printf("CREATEFRAME\n");
     printf("PUSHFRAME\n");
-    if (func_node->func.is_extension && func_node->func.receiver_name != NULL) {
-        printf("DEFVAR LF@%s\n", func_node->func.receiver_name);
-        printf("POPS LF@%s\n", func_node->func.receiver_name);
-    }
 
     generate_parameters_reversed(func_node->func.first_param);
     generate_all_var_declarations(func_node->func.block);
@@ -612,7 +619,12 @@ static void generate_func(AstNode* func_node)
         printf("PUSHS nil@nil\n");
     }
 
-    printf("LABEL $fn$%s_$end\n", current_func_node->func.name);
+    if (func_node->func.is_extension) {
+        const char* type_str = ast_type_to_string(func_node->func.receiver_type);
+        printf("LABEL $ext$%s_%s_$end\n", type_str, func_node->func.name);
+    } else {
+        printf("LABEL $fn$%s_$end\n", current_func_node->func.name);
+    }
     printf("POPFRAME\n");
     printf("RETURN\n");
 
@@ -778,20 +790,25 @@ static bool generate_builtin_member(AstNode* expr)
 {
     AstNode* receiver = expr->member.receiver;
     const char* name = expr->member.member_name;
+    bool has_paren = expr->member.has_parentheses;
 
     if (strcmp(name, "length") == 0) {
+        if (has_paren) return false;
         generate_expression(receiver);
         printf("CALL $builtin$strLength\n");
         return true;
     } else if (strcmp(name, "toInt") == 0) {
+        if (has_paren) return false;
         generate_expression(receiver);
         printf("FLOAT2INTS\n");
         return true;
     } else if (strcmp(name, "floor") == 0) {
+        if (has_paren) return false;
         generate_expression(receiver);
         printf("CALL $builtin$floor\n");
         return true;
     } else if (strcmp(name, "toString") == 0) {
+        if (has_paren) return false;
         generate_expression(receiver);
         switch (receiver->type) {
         case AST_TYPE_INT:
@@ -832,16 +849,18 @@ static void generate_extension_member(AstNode* expr)
     AstNode* receiver = expr->member.receiver;
     const char* name = expr->member.member_name;
     bool has_parentheses = expr->member.has_parentheses;
+    const char* type_str = ast_type_to_string(receiver->type);
 
     AstNode* func_node = get_function_node(name);
 
     generate_expression(receiver);
-    if (func_node != NULL && func_node->func.is_extension) {
-        check_convert_int_to_double(func_node->func.receiver_type, receiver->type);
+    AstNode* param = (func_node != NULL) ? func_node->func.first_param : NULL;
+    if (param != NULL) {
+        check_convert_int_to_double(param->param.param_type, receiver->type);
+        param = param->next;
     }
 
     if (has_parentheses) {
-        AstNode* param = (func_node != NULL) ? func_node->func.first_param : NULL;
         AstNode* current_arg = expr->member.first_arg;
         while (current_arg != NULL) {
             generate_expression(current_arg);
@@ -852,7 +871,7 @@ static void generate_extension_member(AstNode* expr)
             current_arg = current_arg->next;
         }
     }
-    printf("CALL $ext$%s\n", name);
+    printf("CALL $ext$%s_%s\n", type_str, name);
 }
 
 static void generate_member(AstNode* expr)
