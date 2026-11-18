@@ -422,7 +422,7 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         if (main_cnt > 1) {
             return ERROR_REDEFINITION_SEMANTIC;
         }
-        if (main_func->func.first_param != NULL || main_func->func.param_list_count != 1) {
+        if (main_func->func.first_param != NULL) {
             return ERROR_FUNCTION_SEMANTIC;
         }
         if (main_func->func.return_type != AST_TYPE_UNIT && main_func->func.return_type != AST_TYPE_UNKNOWN) {
