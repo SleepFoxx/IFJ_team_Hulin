@@ -580,14 +580,21 @@ static void generate_main_func(AstNode* func_node)
     printf("EXIT int@0\n");
 }
 
-static const char* ast_type_to_string(AstType type) {
+static const char* ast_type_to_string(AstType type)
+{
     switch (type) {
-        case AST_TYPE_INT:    return "Int";
-        case AST_TYPE_DOUBLE: return "Double";
-        case AST_TYPE_STRING: return "String";
-        case AST_TYPE_BOOL:   return "Bool";
-        case AST_TYPE_UNIT:   return "Unit";
-        default:              return "Unknown";
+    case AST_TYPE_INT:
+        return "Int";
+    case AST_TYPE_DOUBLE:
+        return "Double";
+    case AST_TYPE_STRING:
+        return "String";
+    case AST_TYPE_BOOL:
+        return "Bool";
+    case AST_TYPE_UNIT:
+        return "Unit";
+    default:
+        return "Unknown";
     }
 }
 static void generate_func(AstNode* func_node)
@@ -793,22 +800,26 @@ static bool generate_builtin_member(AstNode* expr)
     bool has_paren = expr->member.has_parentheses;
 
     if (strcmp(name, "length") == 0) {
-        if (has_paren) return false;
+        if (has_paren)
+            return false;
         generate_expression(receiver);
         printf("CALL $builtin$strLength\n");
         return true;
     } else if (strcmp(name, "toInt") == 0) {
-        if (has_paren) return false;
+        if (has_paren)
+            return false;
         generate_expression(receiver);
         printf("FLOAT2INTS\n");
         return true;
     } else if (strcmp(name, "floor") == 0) {
-        if (has_paren) return false;
+        if (has_paren)
+            return false;
         generate_expression(receiver);
         printf("CALL $builtin$floor\n");
         return true;
     } else if (strcmp(name, "toString") == 0) {
-        if (has_paren) return false;
+        if (has_paren)
+            return false;
         generate_expression(receiver);
         switch (receiver->type) {
         case AST_TYPE_INT:
