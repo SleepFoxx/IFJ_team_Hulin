@@ -40,16 +40,19 @@ static void generate_unary_kind(AstNode* expr);
 static void generate_call(AstNode* expr);
 static void generate_var_def(AstNode* stmt);
 static void generate_assign(AstNode* stmt);
-static void generate_if_stmt(AstNode* stmt);
+static void generate_if_stmt(AstNode* stmt, bool returns_value);
 static void generate_while_stmt(AstNode* stmt);
 static void generate_return_stmt(AstNode* stmt);
-static void generate_block(AstNode* stmt);
+static void generate_block(AstNode* stmt, bool returns_value, AstType target_type);
 static void print_bool_lit_value(AstNode* expr);
 static void generate_op_and(AstNode* left_child, AstNode* right_child, int id);
 static void generate_op_or(AstNode* left_child, AstNode* right_child, int id);
+static void generate_for_stmt(AstNode* stmt);
 
 void generate_expression(AstNode* expr)
 {
+    if (expr == NULL)
+        return;
     switch (expr->kind) {
     case AST_INT_LIT:
         printf("PUSHS int@%lld\n", expr->int_lit.value);
@@ -80,6 +83,12 @@ void generate_expression(AstNode* expr)
     case AST_CALL:
         generate_call(expr);
         break;
+    case AST_BLOCK:
+        generate_block(expr, true, expr->type);
+        break;
+    case AST_IF:
+        generate_if_stmt(expr, true);
+        break;
     default:
         break;
     }
@@ -97,7 +106,7 @@ void generate_statement(AstNode* stmt)
         generate_assign(stmt);
         break;
     case AST_IF:
-        generate_if_stmt(stmt);
+        generate_if_stmt(stmt, false);
         break;
     case AST_WHILE:
         generate_while_stmt(stmt);
@@ -106,7 +115,10 @@ void generate_statement(AstNode* stmt)
         generate_return_stmt(stmt);
         break;
     case AST_BLOCK:
-        generate_block(stmt);
+        generate_block(stmt, false, stmt->type);
+        break;
+    case AST_FOR:
+        generate_for_stmt(stmt);
         break;
     default:
         generate_expression(stmt);
@@ -143,7 +155,10 @@ static void print_var_name(AstNode* stmt)
         name = stmt->param.name;
         local_id = stmt->param.local_id;
         break;
-
+    case AST_FOR:
+        name = stmt->for_stmt.loop_var_name;
+        local_id = stmt->for_stmt.local_id;
+        break;
     default:
         return;
     }
@@ -363,7 +378,7 @@ static void generate_assign(AstNode* stmt)
     printf("\n");
 }
 
-static void generate_if_stmt(AstNode* stmt)
+static void generate_if_stmt(AstNode* stmt, bool returns_value)
 {
     static int if_counter = 0;
     int current_id = if_counter++;
@@ -372,12 +387,12 @@ static void generate_if_stmt(AstNode* stmt)
     printf("PUSHS bool@false\n");
     printf("JUMPIFEQS $if_else_%d\n", current_id);
 
-    generate_statement(stmt->if_stmt.then_branch);
+    generate_block(stmt->if_stmt.then_branch, returns_value, stmt->type);
 
     printf("JUMP $if_end_%d\n", current_id);
 
     printf("LABEL $if_else_%d\n", current_id);
-    generate_statement(stmt->if_stmt.else_branch);
+    generate_block(stmt->if_stmt.else_branch, returns_value, stmt->type);
 
     printf("LABEL $if_end_%d\n", current_id);
 }
@@ -434,6 +449,13 @@ static void generate_all_var_declarations(AstNode* node)
         printf("DEFVAR ");
         print_var_name(node);
         printf("\n");
+        generate_all_var_declarations(node->var_def.initial_value);
+        break;
+    case AST_ASSIGN:
+        generate_all_var_declarations(node->assign.value);
+        break;
+    case AST_RETURN:
+        generate_all_var_declarations(node->return_stmt.return_value);
         break;
     case AST_BLOCK:
         for (AstNode* s = node->block.first_statement; s != NULL; s = s->next) {
@@ -447,16 +469,72 @@ static void generate_all_var_declarations(AstNode* node)
     case AST_WHILE:
         generate_all_var_declarations(node->while_stmt.body);
         break;
+    case AST_FOR:
+        printf("DEFVAR ");
+        print_var_name(node);
+        printf("\n");
+        printf("DEFVAR LF@$for_limit_%d\n", node->for_stmt.limit_id);
+        printf("DEFVAR LF@$for_step_%d\n", node->for_stmt.step_id);
+        generate_all_var_declarations(node->for_stmt.body);
+        break;
     default:
         break;
     }
 }
 
-static void generate_block(AstNode* stmt)
+static bool is_value_expression(AstNode* stmt)
 {
+    if (stmt == NULL)
+        return false;
+
+    if (stmt->kind == AST_VAR_DEF
+        || stmt->kind == AST_ASSIGN
+        || stmt->kind == AST_WHILE
+        || stmt->kind == AST_FOR
+        || stmt->kind == AST_RETURN) {
+        return false;
+    }
+
+    if (stmt->kind == AST_IF && (stmt->if_stmt.else_branch == NULL || stmt->type == AST_TYPE_UNIT)) {
+        return false;
+    }
+
+    return true;
+}
+
+static void generate_block(AstNode* stmt, bool returns_value, AstType target_type)
+{
+    if (stmt == NULL) {
+        if (returns_value)
+            printf("PUSHS nil@nil\n");
+        return;
+    }
+
+    if (stmt->kind != AST_BLOCK) {
+        if (returns_value) {
+            generate_expression(stmt);
+            check_convert_int_to_double(target_type, stmt->type);
+        } else {
+            generate_statement(stmt);
+        }
+        return;
+    }
+
     AstNode* current = stmt->block.first_statement;
+    if (current == NULL && returns_value) {
+        printf("PUSHS nil@nil\n");
+        return;
+    }
+
     while (current != NULL) {
-        generate_statement(current);
+        bool is_last = (current->next == NULL);
+
+        if (returns_value && is_last && is_value_expression(current)) {
+            generate_expression(current);
+            check_convert_int_to_double(target_type, current->type);
+        } else {
+            generate_statement(current);
+        }
         current = current->next;
     }
 }
@@ -511,19 +589,8 @@ static void generate_func(AstNode* func_node)
     generate_all_var_declarations(func_node->func.block);
 
     if (func_node->func.block != NULL) {
-        AstNode* statement = func_node->func.block->block.first_statement;
-        while (statement != NULL) {
-            bool is_expr = (statement->kind != AST_VAR_DEF && statement->kind != AST_ASSIGN && statement->kind != AST_IF && statement->kind != AST_WHILE && statement->kind != AST_RETURN && statement->kind != AST_BLOCK);
-
-            if (statement->next == NULL && current_func_node->func.return_type != AST_TYPE_UNIT && is_expr) {
-                generate_expression(statement);
-                check_convert_int_to_double(current_func_node->func.return_type, statement->type);
-
-            } else {
-                generate_statement(statement);
-            }
-            statement = statement->next;
-        }
+        bool returns_value = (func_node->func.return_type != AST_TYPE_UNIT);
+        generate_block(func_node->func.block, returns_value, func_node->func.return_type);
     }
 
     if (current_func_node->func.return_type == AST_TYPE_UNIT) {
@@ -585,4 +652,109 @@ static void generate_op_or(AstNode* left_child, AstNode* right_child, int id)
     printf("LABEL $or_true_%d\n", id);
     printf("PUSHS bool@true\n");
     printf("LABEL $or_end_%d\n", id);
+}
+
+static void generate_for_init(AstNode* stmt, int id)
+{
+    int limit_id = stmt->for_stmt.limit_id;
+    int step_id = stmt->for_stmt.step_id;
+
+    generate_expression(stmt->for_stmt.from);
+    printf("POPS ");
+    print_var_name(stmt);
+    printf("\n");
+
+    generate_expression(stmt->for_stmt.to);
+    printf("POPS LF@$for_limit_%d\n", limit_id);
+
+    if (stmt->for_stmt.step != NULL) {
+        generate_expression(stmt->for_stmt.step);
+        printf("POPS LF@$for_step_%d\n", step_id);
+    } else {
+        printf("MOVE LF@$for_step_%d int@1\n", step_id);
+    }
+
+    printf("JUMPIFEQ $for_zero_step_%d LF@$for_step_%d int@0\n", id, step_id);
+    printf("JUMP $for_start_%d\n", id);
+    printf("LABEL $for_zero_step_%d\n", id);
+    printf("EXIT int@40\n");
+}
+
+static void generate_for_bound_check(AstNode* stmt, int id)
+{
+    int limit_id = stmt->for_stmt.limit_id;
+    int step_id = stmt->for_stmt.step_id;
+
+    printf("LT GF@$temp_1 LF@$for_step_%d int@0\n", step_id);
+    printf("JUMPIFEQ $for_neg_step_%d GF@$temp_1 bool@true\n", id);
+
+    printf("PUSHS ");
+    print_var_name(stmt);
+    printf("\n");
+    printf("PUSHS LF@$for_limit_%d\n", limit_id);
+    if (stmt->for_stmt.is_inclusive) {
+        printf("GTS\n");
+        printf("PUSHS bool@true\n");
+    } else {
+        printf("LTS\n");
+        printf("PUSHS bool@false\n");
+    }
+    printf("JUMPIFEQS $for_end_%d\n", id);
+    printf("JUMP $for_guards_%d\n", id);
+
+    printf("LABEL $for_neg_step_%d\n", id);
+    printf("PUSHS ");
+    print_var_name(stmt);
+    printf("\n");
+    printf("PUSHS LF@$for_limit_%d\n", limit_id);
+    if (stmt->for_stmt.is_inclusive) {
+        printf("LTS\n");
+        printf("PUSHS bool@true\n");
+    } else {
+        printf("GTS\n");
+        printf("PUSHS bool@false\n");
+    }
+    printf("JUMPIFEQS $for_end_%d\n", id);
+}
+
+static void generate_for_guards(AstNode* stmt, int id)
+{
+    printf("LABEL $for_guards_%d\n", id);
+    AstNode* cond = stmt->for_stmt.conditions;
+    while (cond != NULL) {
+        generate_expression(cond);
+        printf("PUSHS bool@false\n");
+        printf("JUMPIFEQS $for_step_%d\n", id);
+        cond = cond->next;
+    }
+}
+
+static void generate_for_step_update(AstNode* stmt, int id)
+{
+    int step_id = stmt->for_stmt.step_id;
+
+    printf("LABEL $for_step_%d\n", id);
+    printf("ADD ");
+    print_var_name(stmt);
+    printf(" ");
+    print_var_name(stmt);
+    printf(" LF@$for_step_%d\n", step_id);
+    printf("JUMP $for_start_%d\n", id);
+}
+
+static void generate_for_stmt(AstNode* stmt)
+{
+    static int for_counter = 0;
+    int current_id = for_counter++;
+
+    generate_for_init(stmt, current_id);
+
+    printf("LABEL $for_start_%d\n", current_id);
+    generate_for_bound_check(stmt, current_id);
+    generate_for_guards(stmt, current_id);
+
+    generate_statement(stmt->for_stmt.body);
+
+    generate_for_step_update(stmt, current_id);
+    printf("LABEL $for_end_%d\n", current_id);
 }
