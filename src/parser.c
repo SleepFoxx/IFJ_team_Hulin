@@ -181,17 +181,17 @@ static int parse_func_list(Parser* p, AstNode** out_func_list)
     while (p->current_token.type == TOK_KW_DEF || p->current_token.type == TOK_AT_MAIN || p->current_token.type == TOK_KW_EXTENSION) {
         int err;
 
-        if(p->current_token.type == TOK_KW_EXTENSION){
+        if (p->current_token.type == TOK_KW_EXTENSION) {
             AstNode* ext_first = NULL;
             AstNode* ext_last = NULL;
 
             err = parse_extension(p, &ext_first, &ext_last);
-            if(err != 0){
+            if (err != 0) {
                 free_ast(head);
                 return err;
             }
 
-            if(head == NULL){
+            if (head == NULL) {
                 head = ext_first;
             } else {
                 tail->next = ext_first;
@@ -270,9 +270,9 @@ static int parse_func_def(Parser* p, const char* recv_name, AstType recv_type, A
     }
 
     /* extension method */
-    if (recv_name != NULL){
+    if (recv_name != NULL) {
         param_list = create_param_node(recv_name, recv_type, line);
-        if(param_list == NULL){
+        if (param_list == NULL) {
             free(func_name);
             return ERROR_INTERNAL;
         }
@@ -380,7 +380,7 @@ static int parse_func_def(Parser* p, const char* recv_name, AstType recv_type, A
     AstNode* func_node = create_func_node(func_name, param_list, return_type, is_main, block, line);
     ast_set_func_param_lists(func_node, param_list_count, param_list_sizes);
 
-    if(recv_name != NULL){
+    if (recv_name != NULL) {
         ast_set_func_receiver(func_node, recv_name, recv_type);
     }
 
@@ -391,12 +391,12 @@ static int parse_func_def(Parser* p, const char* recv_name, AstType recv_type, A
     return 0;
 }
 
-
 /* <extension_def> -> TOK_KW_EXTENSION TOK_LPAR TOK_ID TOK_COLON <type> TOK_RPAR TOK_NEWLINE TOK_INDENT <ext_funcs> TOK_DEDENT */
 /* <ext_funcs> -> <def_rest> <ext_funcs_tail> */
 /* <ext_funcs_tail> -> <def_rest> <ext_funcs_tail> */
 /* <ext_funcs_tail> -> ε */
-static int parse_extension(Parser* p, AstNode** out_first, AstNode** out_last){
+static int parse_extension(Parser* p, AstNode** out_first, AstNode** out_last)
+{
     int err;
     char* recv_name = NULL;
     AstType recv_type = AST_TYPE_UNKNOWN;
@@ -407,72 +407,72 @@ static int parse_extension(Parser* p, AstNode** out_first, AstNode** out_last){
     *out_last = NULL;
 
     err = token_advance(p); // consume TOK_KW_EXTENSION
-    if(err != 0){
+    if (err != 0) {
         return err;
     }
 
     err = token_expect(p, TOK_LPAR);
-    if(err != 0){
+    if (err != 0) {
         return err;
     }
 
-    if(p->current_token.type != TOK_ID){
+    if (p->current_token.type != TOK_ID) {
         return ERROR_SYNTAX;
     }
 
     recv_name = mem_string(p->current_token.str_value);
-    if(recv_name == NULL){
+    if (recv_name == NULL) {
         return ERROR_INTERNAL;
     }
 
     err = token_advance(p); // consume recv name
-    if(err == 0){
+    if (err == 0) {
         err = token_expect(p, TOK_COLON);
     }
 
-    if(err == 0){
+    if (err == 0) {
         err = parse_type(p, &recv_type);
     }
 
-    if(err == 0){
+    if (err == 0) {
         err = token_expect(p, TOK_RPAR);
     }
 
-    if(err == 0){
+    if (err == 0) {
         err = token_expect(p, TOK_NEWLINE);
     }
 
-    if(err == 0){
+    if (err == 0) {
         err = token_expect(p, TOK_INDENT);
     }
 
     /* atleast 1 method */
-    if(err == 0){
-        do{
+    if (err == 0) {
+        do {
             AstNode* method = NULL;
 
-            if(p->current_token.type != TOK_KW_DEF) {
+            if (p->current_token.type != TOK_KW_DEF) {
                 err = ERROR_SYNTAX;
                 break;
             }
 
             err = parse_func_def(p, recv_name, recv_type, &method);
-            if(err != 0){
+            if (err != 0) {
                 free_ast(method);
                 break;
             }
-            
+
             list_push(&head, &tail, method);
-        } while(p->current_token.type != TOK_DEDENT && p->current_token.type != TOK_EOF);
+        } while (p->current_token.type != TOK_DEDENT && p->current_token.type != TOK_EOF);
     }
 
-    if(err == 0){
+    if (err == 0) {
         err = token_expect(p, TOK_DEDENT);
     }
 
     free(recv_name);
 
-    if(err != 0){
+    if (err != 0) {
         free_ast(head);
         return err;
     }
@@ -1040,7 +1040,7 @@ static int parse_for(Parser* p, AstNode** out_for)
     if (err == 0) {
         err = expr_parse(p, &to);
     }
-    
+
     if (err == 0 && is_word(p, "by")) {
         err = token_advance(p);
         if (err == 0) {
