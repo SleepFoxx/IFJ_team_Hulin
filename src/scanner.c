@@ -62,6 +62,7 @@ static const struct {
     { "Boolean", TOK_KW_BOOLEAN },
     { "true", TOK_KW_TRUE },
     { "false", TOK_KW_FALSE },
+    { "extension", TOK_KW_EXTENSION },
 };
 
 static FILE* input = NULL;
