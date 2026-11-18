@@ -868,11 +868,11 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         bool is_to_int = (strcmp(name, "toInt") == 0);
         bool is_floor = (strcmp(name, "floor") == 0);
 
-        if(!is_length && !is_to_string && !is_to_int && !is_floor){
+        if (!is_length && !is_to_string && !is_to_int && !is_floor) {
             return ERROR_UNDEFINED_SEMANTIC;
         }
 
-        if(parentheses && has_args){
+        if (parentheses && has_args) {
             return ERROR_FUNCTION_SEMANTIC;
         }
 
