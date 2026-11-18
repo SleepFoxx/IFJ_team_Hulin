@@ -268,6 +268,8 @@ AstNode* create_member_node(AstNode* receiver, const char* member_name, AstNode*
     node->member.member_name = mem_string(member_name);
     node->member.first_arg = first_arg;
     node->member.has_parentheses = has_parentheses;
+    node->member.arg_list_count = has_parentheses ? 1 : 0;
+    node->member.arg_list_sizes = NULL;
 
     return node;
 }
@@ -321,6 +323,23 @@ void ast_set_call_arg_lists(AstNode* call_node, int arg_list_count, const int* a
         memcpy(call_node->call.arg_list_sizes, arg_list_sizes, arg_list_count * sizeof(int));
     } else {
         call_node->call.arg_list_sizes = NULL;
+    }
+}
+
+void ast_set_member_arg_lists(AstNode* member_node, int arg_list_count, const int* arg_list_sizes)
+{
+    free(member_node->member.arg_list_sizes);
+    member_node->member.arg_list_sizes = NULL;
+    member_node->member.arg_list_count = arg_list_count;
+    member_node->member.has_parentheses = (arg_list_count > 0);
+    assert(arg_list_count == 0 || arg_list_sizes != NULL);
+
+    if (arg_list_count > 0) {
+        member_node->member.arg_list_sizes = malloc(arg_list_count * sizeof(int));
+        if (!member_node->member.arg_list_sizes) {
+            ast_internal_error("Memory allocation failed for member argument list sizes.");
+        }
+        memcpy(member_node->member.arg_list_sizes, arg_list_sizes, arg_list_count * sizeof(int));
     }
 }
 
@@ -425,6 +444,7 @@ void free_ast(AstNode* node)
             free_ast(node->member.receiver);
             free(node->member.member_name);
             free_ast(node->member.first_arg);
+            free(node->member.arg_list_sizes);
             break;
         }
 

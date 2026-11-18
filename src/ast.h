@@ -220,6 +220,9 @@ struct AstNode {
             AstNode* step; /* NULL if no step is given */
             AstNode* conditions; /* linked list of conditions can be NULL */
             AstNode* body;
+            int local_id;
+            int limit_id;
+            int step_id;
         } for_stmt;
 
         /* ast_member */
@@ -228,6 +231,8 @@ struct AstNode {
             char* member_name;
             AstNode* first_arg;
             bool has_parentheses; /* true if the member is called with parentheses false if its accessed as a property */
+            int arg_list_count; /* 0 = without parentheses, x.m(a)(b) = 2 */
+            int* arg_list_sizes; /* NULL = all args in one list */
         } member;
     };
 };
@@ -274,5 +279,6 @@ AstNode* create_member_node(AstNode* receiver, const char* member_name, AstNode*
 void ast_set_func_param_lists(AstNode* func_node, int param_list_count, const int* param_list_sizes);
 void ast_set_func_receiver(AstNode* func_node, const char* receiver_name, AstType receiver_type);
 void ast_set_call_arg_lists(AstNode* call_node, int arg_list_count, const int* arg_list_sizes);
+void ast_set_member_arg_lists(AstNode* member_node, int arg_list_count, const int* arg_list_sizes);
 
 #endif

@@ -39,7 +39,21 @@ typedef enum {
     STATE_ML_QUOTE1,
     STATE_ML_QUOTE2,
     STATE_AT,
+    STATE_ISTR_OPEN,
+    STATE_ISTR_EMPTY,
+    STATE_ISTR_TEXT,
+    STATE_ISTR_ESCAPE,
+    STATE_ISTR_DOLLAR,
+    STATE_ISTR_ID,
+    STATE_ISTR_QUOTE1,
+    STATE_ISTR_QUOTE2,
 } ScannerState;
+
+typedef struct {
+    bool multiline;
+    bool in_expr;
+    bool end_pending;
+} InterpLevel;
 
 static const struct {
     const char* word;
@@ -62,6 +76,7 @@ static const struct {
     { "Boolean", TOK_KW_BOOLEAN },
     { "true", TOK_KW_TRUE },
     { "false", TOK_KW_FALSE },
+    { "extension", TOK_KW_EXTENSION },
 };
 
 static FILE* input = NULL;
@@ -86,6 +101,10 @@ static int* indent_stack = NULL;
 static size_t indent_count = 0;
 static size_t indent_capacity = 0;
 
+static InterpLevel* interp_stack = NULL;
+static size_t interp_count = 0;
+static size_t interp_capacity = 0;
+
 void token_free(Token* t)
 {
     free(t->str_value);
@@ -105,6 +124,7 @@ void scanner_init(FILE* input_file)
     logical_indent = 0;
     paren_depth = 0;
     indent_count = 0;
+    interp_count = 0;
 }
 
 void scanner_free(void)
@@ -121,6 +141,10 @@ void scanner_free(void)
     indent_stack = NULL;
     indent_count = 0;
     indent_capacity = 0;
+    free(interp_stack);
+    interp_stack = NULL;
+    interp_count = 0;
+    interp_capacity = 0;
     input = NULL;
 }
 
@@ -177,6 +201,22 @@ static int indent_push(int level)
         indent_capacity = capacity;
     }
     indent_stack[indent_count++] = level;
+    return 0;
+}
+
+/* Opens new interpol string level */
+static int interp_push(bool multiline, bool end_pending)
+{
+    if (interp_count == interp_capacity) {
+        size_t capacity = interp_capacity > 0 ? 2 * interp_capacity : 8;
+        InterpLevel* p = realloc(interp_stack, capacity * sizeof(InterpLevel));
+        if (p == NULL) {
+            return ERROR_INTERNAL;
+        }
+        interp_stack = p;
+        interp_capacity = capacity;
+    }
+    interp_stack[interp_count++] = (InterpLevel) { .multiline = multiline, .in_expr = false, .end_pending = end_pending };
     return 0;
 }
 
@@ -261,6 +301,15 @@ int scanner_next(Token* token_out)
     dstring_clear(&buffer);
 
     ScannerState state = STATE_START;
+
+    if (interp_count > 0 && !interp_stack[interp_count - 1].in_expr) {
+        if (interp_stack[interp_count - 1].end_pending) {
+            interp_count--;
+            return make_token(token_out, TOK_ISTR_END);
+        }
+        state = STATE_ISTR_TEXT;
+    }
+
     while (true) {
         int c = next_char();
 
@@ -308,6 +357,13 @@ int scanner_next(Token* token_out)
                 }
                 break;
             case '\n':
+                if (interp_count > 0) {
+                    if (!interp_stack[interp_count - 1].multiline) {
+                        unget_char(c);
+                        return ERROR_LEXICAL;
+                    }
+                    break;
+                }
                 eol_required = false;
                 at_line_start = true;
                 line_indent = 0;
@@ -322,6 +378,9 @@ int scanner_next(Token* token_out)
                 }
                 break;
             case EOF:
+                if (interp_count > 0) {
+                    return ERROR_LEXICAL;
+                }
                 if (line_has_token) {
                     line_has_token = false;
                     return make_token(token_out, TOK_NEWLINE);
@@ -339,6 +398,12 @@ int scanner_next(Token* token_out)
                     paren_depth--;
                 }
                 return make_token(token_out, TOK_RPAR);
+            case '}':
+                if (interp_count > 0 && interp_stack[interp_count - 1].in_expr) {
+                    interp_stack[interp_count - 1].in_expr = false;
+                    return make_token(token_out, TOK_ISTR_EXPR_END);
+                }
+                return ERROR_LEXICAL;
             case '+':
                 return make_token(token_out, TOK_PLUS);
             case '!':
@@ -500,6 +565,11 @@ int scanner_next(Token* token_out)
                 if (dstring_append_char(&buffer, c) != 0) {
                     return ERROR_INTERNAL;
                 }
+                break;
+            }
+            if (c == '"' && strcmp(dstring_cstr(&buffer), "s") == 0) {
+                dstring_clear(&buffer);
+                state = STATE_ISTR_OPEN;
                 break;
             }
             unget_char(c);
@@ -756,6 +826,151 @@ int scanner_next(Token* token_out)
             }
             unget_char(c);
             return make_at_main_token(token_out);
+
+        case STATE_ISTR_OPEN:
+            if (c == '"') {
+                state = STATE_ISTR_EMPTY;
+                break;
+            }
+            unget_char(c);
+            if (interp_push(false, false) != 0) {
+                return ERROR_INTERNAL;
+            }
+            return make_token(token_out, TOK_ISTR_START);
+        case STATE_ISTR_EMPTY:
+            if (c == '"') {
+                if (interp_push(true, false) != 0) {
+                    return ERROR_INTERNAL;
+                }
+                return make_token(token_out, TOK_ISTR_START);
+            }
+            unget_char(c);
+            if (interp_push(false, true) != 0) {
+                return ERROR_INTERNAL;
+            }
+            return make_token(token_out, TOK_ISTR_START);
+        case STATE_ISTR_TEXT: {
+            InterpLevel* level = &interp_stack[interp_count - 1];
+            if (c == '$') {
+                if (dstring_len(&buffer) > 0) {
+                    unget_char(c);
+                    return make_string_token(token_out, TOK_STRING);
+                }
+                state = STATE_ISTR_DOLLAR;
+                break;
+            }
+            if (c == '"') {
+                if (level->multiline) {
+                    state = STATE_ISTR_QUOTE1;
+                    break;
+                }
+                if (dstring_len(&buffer) > 0) {
+                    unget_char(c);
+                    return make_string_token(token_out, TOK_STRING);
+                }
+                interp_count--;
+                return make_token(token_out, TOK_ISTR_END);
+            }
+            if (c == EOF) {
+                return ERROR_LEXICAL;
+            }
+            if (!level->multiline) {
+                if (c == '\n') {
+                    unget_char(c);
+                    return ERROR_LEXICAL;
+                }
+                if (c == '\\') {
+                    state = STATE_ISTR_ESCAPE;
+                    break;
+                }
+            }
+            if (dstring_append_char(&buffer, c) != 0) {
+                return ERROR_INTERNAL;
+            }
+            break;
+        }
+        case STATE_ISTR_ESCAPE:
+            if (c == 'n') {
+                c = '\n';
+            } else if (c == 'r') {
+                c = '\r';
+            } else if (c == 't') {
+                c = '\t';
+            } else if (c != '\\' && c != '"') {
+                unget_char(c);
+                return ERROR_LEXICAL;
+            }
+            if (dstring_append_char(&buffer, c) != 0) {
+                return ERROR_INTERNAL;
+            }
+            state = STATE_ISTR_TEXT;
+            break;
+        case STATE_ISTR_DOLLAR:
+            if (c == '$') {
+                if (dstring_append_char(&buffer, '$') != 0) {
+                    return ERROR_INTERNAL;
+                }
+                state = STATE_ISTR_TEXT;
+                break;
+            }
+            if (c == '{') {
+                interp_stack[interp_count - 1].in_expr = true;
+                return make_token(token_out, TOK_ISTR_EXPR_START);
+            }
+            if (isalpha(c) || c == '_') {
+                if (dstring_append_char(&buffer, c) != 0) {
+                    return ERROR_INTERNAL;
+                }
+                state = STATE_ISTR_ID;
+                break;
+            }
+            unget_char(c);
+            return ERROR_LEXICAL;
+        case STATE_ISTR_ID:
+            if (isalnum(c) || c == '_') {
+                if (dstring_append_char(&buffer, c) != 0) {
+                    return ERROR_INTERNAL;
+                }
+                break;
+            }
+            unget_char(c);
+            if (strcmp(dstring_cstr(&buffer), "_") == 0) {
+                return ERROR_LEXICAL;
+            }
+            {
+                int err = make_id_token(token_out);
+                if (err == 0 && token_out->type != TOK_ID) {
+                    return ERROR_LEXICAL;
+                }
+
+                return err;
+            }
+        case STATE_ISTR_QUOTE1:
+            if (c == '"') {
+                state = STATE_ISTR_QUOTE2;
+                break;
+            }
+            unget_char(c);
+            if (dstring_append_char(&buffer, '"') != 0) {
+                return ERROR_INTERNAL;
+            }
+            state = STATE_ISTR_TEXT;
+            break;
+        case STATE_ISTR_QUOTE2:
+            if (c == '"') {
+                if (dstring_len(&buffer) > 0) {
+                    interp_stack[interp_count - 1].end_pending = true;
+                    return make_string_token(token_out, TOK_STRING);
+                }
+                interp_count--;
+                return make_token(token_out, TOK_ISTR_END);
+            }
+            unget_char(c);
+            if (dstring_append_char(&buffer, '"') != 0 || dstring_append_char(&buffer, '"') != 0) {
+                return ERROR_INTERNAL;
+            }
+            state = STATE_ISTR_TEXT;
+            break;
         }
     }
 }

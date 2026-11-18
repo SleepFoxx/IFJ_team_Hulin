@@ -78,6 +78,7 @@ static PrecSymbol token_to_prec(const Token* token, bool after)
     case TOK_STRING:
     case TOK_KW_TRUE:
     case TOK_KW_FALSE:
+    case TOK_ISTR_START:
         return PREC_ID;
     default:
         return PREC_DOLLAR;
@@ -166,6 +167,104 @@ static int call_args(Parser* parser, AstNode** out)
 }
 
 /*
+ * Argument lists in a row
+ * all args go into one gain
+ * no ')' *count = 0, caller frees *sizes
+ */
+static int arg_lists(Parser* parser, AstNode** first_arg, int* count, int** sizes)
+{
+    AstNode* head = NULL;
+    AstNode* tail = NULL;
+    int* list_sizes = NULL;
+    int lists = 0;
+    *first_arg = NULL;
+    *count = 0;
+    *sizes = NULL;
+
+    while (parser->current_token.type == TOK_LPAR) {
+        int* bigger = realloc(list_sizes, (lists + 1) * sizeof(int));
+        if (bigger == NULL) {
+            free(list_sizes);
+            free_ast(head);
+            return ERROR_INTERNAL;
+        }
+        list_sizes = bigger;
+
+        AstNode* args = NULL;
+        int err = advance(parser);
+        if (err == 0) {
+            err = call_args(parser, &args);
+        }
+        if (err != 0) {
+            free(list_sizes);
+            free_ast(head);
+            return err;
+        }
+        if (args != NULL) {
+            if (head == NULL) {
+                head = args;
+            } else {
+                tail->next = args;
+            }
+        }
+        int size = 0;
+        for (AstNode* arg = args; arg != NULL; arg = arg->next) {
+            tail = arg;
+            size++;
+        }
+        list_sizes[lists++] = size;
+    }
+
+    *first_arg = head;
+    *count = lists;
+    *sizes = list_sizes;
+    return 0;
+}
+
+/* Members after an opperand: .id, .id(args), .id(a)(b) and .a.b
+ * *node is reciever, on success replaced bz member node
+ * on error *node is freed and set to NULL
+ */
+static int postfix(Parser* parser, AstNode** node)
+{
+    while (parser->current_token.type == TOK_DOT) {
+        int line = parser->current_token.line;
+        int err = advance(parser);
+        if (err == 0 && parser->current_token.type != TOK_ID) {
+            err = ERROR_SYNTAX;
+        }
+        if (err != 0) {
+            free_ast(*node);
+            *node = NULL;
+            return err;
+        }
+
+        char* name = parser->current_token.str_value;
+        parser->current_token.str_value = NULL;
+
+        AstNode* args = NULL;
+        int count = 0;
+        int* sizes = NULL;
+        err = advance(parser);
+        if (err == 0) {
+            err = arg_lists(parser, &args, &count, &sizes);
+        }
+        if (err != 0) {
+            free(name);
+            free_ast(*node);
+            *node = NULL;
+            return err;
+        }
+
+        *node = create_member_node(*node, name, args, count > 0, line);
+        ast_set_member_arg_lists(*node, count, sizes);
+        free(sizes);
+        free(name);
+    }
+    return 0;
+}
+
+/*
  * Operand that starts with id, id itself is consumed
  * '(' after it = call (FUNEXP), otherwise variable
  */
@@ -174,25 +273,102 @@ static int id_operand(Parser* parser, const char* name, int line, AstNode** out)
     *out = NULL;
     if (parser->current_token.type != TOK_LPAR) {
         *out = create_var_node(name, line);
-        return 0;
+        return postfix(parser, out);
     }
 
     AstNode* args = NULL;
-    int err = advance(parser);
-    if (err == 0) {
-        err = call_args(parser, &args);
-    }
+    int count = 0;
+    int* sizes = NULL;
+    int err = arg_lists(parser, &args, &count, &sizes);
     if (err != 0) {
         return err;
     }
     *out = create_call_node(name, args, line);
+    ast_set_call_arg_lists(*out, count, sizes);
+    free(sizes);
+    return postfix(parser, out);
+}
+
+/*
+ * One part of s"...", cur tok is TOK_STRING, ID or ISTR_EXPR_START
+ * text stays string, $id and ${expr} are in toStr(...)
+ */
+static int interp_part(Parser* parser, AstNode** out)
+{
+    int line = parser->current_token.line;
+    TokenType type = parser->current_token.type;
+    AstNode* value = NULL;
+    int err = 0;
+    *out = NULL;
+
+    if (type == TOK_STRING || type == TOK_ID) {
+        value = term_node(&parser->current_token);
+        err = advance(parser);
+    } else if (type == TOK_ISTR_EXPR_START) {
+        err = advance(parser);
+        if (err == 0) {
+            err = expr_run(parser, NULL, &value);
+        }
+        if (err == 0 && parser->current_token.type != TOK_ISTR_EXPR_END) {
+            err = ERROR_SYNTAX;
+        }
+        if (err == 0) {
+            err = advance(parser);
+        }
+    } else {
+        err = ERROR_SYNTAX;
+    }
+
+    if (err != 0) {
+        free_ast(value);
+        return err;
+    }
+    *out = (type == TOK_STRING) ? value : create_call_node("toStr", value, line);
     return 0;
 }
 
+/* Interpolated string, cur tok is ISTR_START
+ * builds part 1 + part 2 + part ...
+ */
+static int interp_string(Parser* parser, AstNode** out)
+{
+    int line = parser->current_token.line;
+    AstNode* result = NULL;
+    *out = NULL;
+
+    int err = advance(parser);
+    while (err == 0 && parser->current_token.type != TOK_ISTR_END) {
+        int part_line = parser->current_token.line;
+        AstNode* part = NULL;
+        err = interp_part(parser, &part);
+        if (err == 0) {
+            result = (result == NULL) ? part : create_binary_node(AST_OP_ADD, result, part, part_line);
+        }
+    }
+    if (err == 0) {
+        err = advance(parser);
+    }
+    if (err != 0) {
+        free_ast(result);
+        return err;
+    }
+    *out = (result != NULL) ? result : create_string_lit_node("", line);
+    return 0;
+}
 /* Curr token is an operand, build its node */
 static int operand(Parser* parser, AstNode** out)
 {
     *out = NULL;
+    if (parser->current_token.type == TOK_KW_IF) {
+        return parse_if_expr(parser, out);
+    }
+    if (parser->current_token.type == TOK_ISTR_START) {
+        int err = interp_string(parser, out);
+        if (err != 0) {
+            return err;
+        }
+        return postfix(parser, out);
+    }
     if (parser->current_token.type != TOK_ID) {
         AstNode* node = term_node(&parser->current_token);
         int err = advance(parser);
@@ -201,7 +377,7 @@ static int operand(Parser* parser, AstNode** out)
             return err;
         }
         *out = node;
-        return 0;
+        return postfix(parser, out);
     }
 
     char* name = parser->current_token.str_value;
@@ -329,11 +505,36 @@ static int expr_run(Parser* parser, AstNode* left, AstNode** out)
     int depth = 0;
 
     while (true) {
+        if (after_operand && parser->current_token.type == TOK_DOT) {
+            StackItem* top = stack_top(&stack);
+            if (top->kind == ITEM_TERM && top->sym == PREC_RPAR) {
+                err = reduce(&stack);
+                top = stack_top(&stack);
+            }
+            if (err == 0 && top->kind != ITEM_EXPR) {
+                err = ERROR_SYNTAX;
+            }
+            if (err == 0) {
+                err = postfix(parser, &top->node);
+            }
+            if (err != 0) {
+                stack_free(&stack);
+                return err;
+            }
+            continue;
+        }
         PrecSymbol a = token_to_prec(&parser->current_token, after_operand);
         PrecSymbol b = stack_top_term(&stack)->sym;
 
         if (a == PREC_RPAR && depth == 0) {
             a = PREC_DOLLAR;
+        }
+
+        if (parser->current_token.type == TOK_KW_IF && !after_operand) {
+            StackItem* top = stack_top(&stack);
+            if (top->kind == ITEM_TERM && (top->sym == PREC_DOLLAR || top->sym == PREC_LPAR)) {
+                a = PREC_ID;
+            }
         }
 
         if (a == PREC_ID && after_operand && depth == 0 && parser->current_token.type == TOK_ID) {
