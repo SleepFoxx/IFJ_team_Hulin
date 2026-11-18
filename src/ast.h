@@ -220,6 +220,9 @@ struct AstNode {
             AstNode* step; /* NULL if no step is given */
             AstNode* conditions; /* linked list of conditions can be NULL */
             AstNode* body;
+            int local_id;
+            int limit_id;
+            int step_id;
         } for_stmt;
 
         /* ast_member */
