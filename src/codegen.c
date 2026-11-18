@@ -588,7 +588,11 @@ static void generate_func(AstNode* func_node)
         return;
     }
 
-    printf("LABEL $fn$%s\n", func_node->func.name);
+    if (func_node->func.is_extension) {
+        printf("LABEL $ext$%s\n", func_node->func.name);
+    } else {
+        printf("LABEL $fn$%s\n", func_node->func.name);
+    }
     printf("CREATEFRAME\n");
     printf("PUSHFRAME\n");
     if (func_node->func.is_extension && func_node->func.receiver_name != NULL) {
@@ -848,7 +852,7 @@ static void generate_extension_member(AstNode* expr)
             current_arg = current_arg->next;
         }
     }
-    printf("CALL $fn$%s\n", name);
+    printf("CALL $ext$%s\n", name);
 }
 
 static void generate_member(AstNode* expr)
