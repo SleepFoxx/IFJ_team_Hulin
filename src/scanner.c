@@ -94,6 +94,7 @@ static bool has_pushed_token = false;
 static bool at_line_start = true;
 static int line_indent = 0;
 static bool tab_in_indent = false;
+static bool indent_done = false;
 static int logical_indent = 0;
 static int paren_depth = 0;
 
@@ -121,6 +122,7 @@ void scanner_init(FILE* input_file)
     at_line_start = true;
     line_indent = 0;
     tab_in_indent = false;
+    indent_done = false;
     logical_indent = 0;
     paren_depth = 0;
     indent_count = 0;
@@ -347,12 +349,12 @@ int scanner_next(Token* token_out)
             }
             switch (c) {
             case ' ':
-                if (at_line_start) {
+                if (at_line_start && !indent_done) {
                     line_indent++;
                 }
                 break;
             case '\t':
-                if (at_line_start) {
+                if (at_line_start && !indent_done) {
                     tab_in_indent = true;
                 }
                 break;
@@ -368,6 +370,7 @@ int scanner_next(Token* token_out)
                 at_line_start = true;
                 line_indent = 0;
                 tab_in_indent = false;
+                indent_done = false;
                 if (paren_depth > 0) {
                     break;
                 }
@@ -524,6 +527,8 @@ int scanner_next(Token* token_out)
                     }
                     if (has_newline) {
                         eol_required = true;
+                    } else if (at_line_start) {
+                        indent_done = true;
                     }
                 } else {
                     unget_char(c);
