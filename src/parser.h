@@ -19,4 +19,6 @@ typedef struct {
 
 int parse_program(AstNode** out_ast);
 
+int parse_if_expr(Parser* parser, AstNode** out_if);
+
 #endif

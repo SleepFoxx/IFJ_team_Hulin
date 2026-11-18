@@ -292,6 +292,9 @@ static int id_operand(Parser* parser, const char* name, int line, AstNode** out)
 static int operand(Parser* parser, AstNode** out)
 {
     *out = NULL;
+    if (parser->current_token.type == TOK_KW_IF) {
+        return parse_if_expr(parser, out);
+    }
     if (parser->current_token.type != TOK_ID) {
         AstNode* node = term_node(&parser->current_token);
         int err = advance(parser);
@@ -451,6 +454,13 @@ static int expr_run(Parser* parser, AstNode* left, AstNode** out)
 
         if (a == PREC_RPAR && depth == 0) {
             a = PREC_DOLLAR;
+        }
+
+        if (parser->current_token.type == TOK_KW_IF && !after_operand) {
+            StackItem* top = stack_top(&stack);
+            if (top->kind == ITEM_TERM && (top->sym == PREC_DOLLAR || top->sym == PREC_LPAR)) {
+                a = PREC_ID;
+            }
         }
 
         if (a == PREC_ID && after_operand && depth == 0 && parser->current_token.type == TOK_ID) {
