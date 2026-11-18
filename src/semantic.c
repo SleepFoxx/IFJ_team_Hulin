@@ -25,8 +25,6 @@ static int unique_var_id = 0;
 
 static symtable_t* ext_methods[16] = { NULL };
 
-
-
 static int analyze_function(AstNode* node);
 static int analyze_function_body(AstNode* node, SymbolTableEntry* entry, symtable_t* locals);
 static bool is_type_compatible(AstType expected, AstType actual);
@@ -46,12 +44,11 @@ static void free_ext_methods(void);
 static AstType builtin_member_type(AstType receiver_type, const char* name, bool* is_known_valmem);
 static int analyze_program(AstNode* node, symtable_t* symtable);
 
-
 static int analyze_function(AstNode* node)
 {
     symtable_t* target = node->func.is_extension ? ext_methods[node->func.receiver_type] : functions;
 
-    SymbolTableEntry* entry = (target != NULL) ? symtable_lookup(target, node->func.name): NULL;
+    SymbolTableEntry* entry = (target != NULL) ? symtable_lookup(target, node->func.name) : NULL;
     if (entry == NULL) {
         return ERROR_INTERNAL;
     }
@@ -348,13 +345,12 @@ static int check_arguments(AstNode* first_arg, int arg_list_count, const int* ar
 
     bool is_builtin = (func->ast_node == NULL);
     AstNode* param = NULL;
-    if(!is_builtin){
+    if (!is_builtin) {
         param = func->ast_node->func.first_param;
-        if(func->ast_node->func.is_extension && param != NULL){
+        if (func->ast_node->func.is_extension && param != NULL) {
             param = param->next;
         }
     }
-
 
     int idx = 0;
     for (AstNode* arg = first_arg; arg != NULL; arg = arg->next) {
@@ -381,27 +377,28 @@ static void free_ext_methods(void)
     }
 }
 
-
-static AstType builtin_member_type(AstType receiver_type, const char* name, bool* is_known_valmem){
+static AstType builtin_member_type(AstType receiver_type, const char* name, bool* is_known_valmem)
+{
 
     *is_known_valmem = true;
-    if(strcmp(name, "toString") == 0){
+    if (strcmp(name, "toString") == 0) {
         return AST_TYPE_STRING;
     }
-    if(strcmp(name, "toInt") == 0){
+    if (strcmp(name, "toInt") == 0) {
         return (receiver_type == AST_TYPE_DOUBLE || receiver_type == AST_TYPE_INT) ? AST_TYPE_INT : AST_TYPE_UNKNOWN;
     }
-    if(strcmp(name, "length") == 0){
+    if (strcmp(name, "length") == 0) {
         return (receiver_type == AST_TYPE_STRING) ? AST_TYPE_INT : AST_TYPE_UNKNOWN;
     }
-    if(strcmp(name, "floor") == 0){
+    if (strcmp(name, "floor") == 0) {
         return (receiver_type == AST_TYPE_DOUBLE) ? AST_TYPE_DOUBLE : AST_TYPE_UNKNOWN;
     }
     *is_known_valmem = false;
     return AST_TYPE_UNKNOWN;
 }
 
-static int analyze_program(AstNode* node, symtable_t* symtable){
+static int analyze_program(AstNode* node, symtable_t* symtable)
+{
     functions = symtable;
     current_frame = NULL;
     unique_var_id = 0;
@@ -436,24 +433,22 @@ static int analyze_program(AstNode* node, symtable_t* symtable){
             func_entry.ast_node = child;
             func_entry.params = NULL;
 
-            if(child->func.is_extension){
+            if (child->func.is_extension) {
                 AstType rcvr_type = child->func.receiver_type;
-                if(rcvr_type <= AST_TYPE_UNKNOWN || rcvr_type >= 16){
+                if (rcvr_type <= AST_TYPE_UNKNOWN || rcvr_type >= 16) {
                     return ERROR_TYPE_SEMANTIC;
                 }
 
-                bool is_valmem = false;
-
-                if(ext_methods[rcvr_type] == NULL){
+                if (ext_methods[rcvr_type] == NULL) {
                     ext_methods[rcvr_type] = symtable_init();
-                    if(ext_methods[rcvr_type] == NULL){
+                    if (ext_methods[rcvr_type] == NULL) {
                         return ERROR_INTERNAL;
                     }
                 }
 
                 func_entry.param_count = cnt_nodes(child->func.first_param) - 1;
                 error = symtable_insert(ext_methods[rcvr_type], child->func.name, func_entry);
-            }else{
+            } else {
                 func_entry.param_count = cnt_nodes(child->func.first_param);
                 error = symtable_insert(symtable, child->func.name, func_entry);
             }
@@ -509,7 +504,7 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         error = analyze_program(node, symtable);
         free_ext_methods();
         return error;
-    } 
+    }
     case AST_BLOCK: {
 
         if (!scope_push(symtable)) {
@@ -925,16 +920,14 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         char* name = node->member.member_name;
         AstType receiver_type = node->member.receiver->type;
 
-        if(receiver_type <= AST_TYPE_UNKNOWN || receiver_type >= 16){
+        if (receiver_type <= AST_TYPE_UNKNOWN || receiver_type >= 16) {
             return ERROR_TYPE_SEMANTIC;
         }
 
         bool is_valmem = false;
         AstType valmem_type = builtin_member_type(receiver_type, name, &is_valmem);
-        if(valmem_type != AST_TYPE_UNKNOWN){
-            if(node->member.first_arg != NULL || node->member.arg_list_count > 0){
-                return ERROR_FUNCTION_SEMANTIC;
-            }
+        bool is_called = (node->member.has_parentheses || node->member.first_arg != NULL);
+        if (valmem_type != AST_TYPE_UNKNOWN && !is_called) {
             node->type = valmem_type;
             break;
         }
@@ -942,6 +935,9 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         symtable_t* methods = ext_methods[receiver_type];
         SymbolTableEntry* method = (methods != NULL) ? symtable_lookup(methods, name) : NULL;
         if (method == NULL) {
+            if (valmem_type != AST_TYPE_UNKNOWN) {
+                return ERROR_FUNCTION_SEMANTIC;
+            }
             return is_valmem ? ERROR_TYPE_SEMANTIC : ERROR_UNDEFINED_SEMANTIC;
         }
 
