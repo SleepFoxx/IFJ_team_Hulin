@@ -272,12 +272,12 @@ static int cnt_nodes(const AstNode* first)
     return cnt;
 }
 
-static int list_size_at_index(int list_count, const int* sizes, int index, int total)
+static int list_size_at_index(int list_cnt, const int* sizes, int index, int total)
 {
     if (sizes != NULL) {
         return sizes[index];
     }
-    return (list_count == 1 && index == 0) ? total : 0;
+    return (list_cnt == 1 && index == 0) ? total : 0;
 }
 
 static int func_list_cnt(const SymbolTableEntry* func)
