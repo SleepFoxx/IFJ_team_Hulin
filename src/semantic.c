@@ -872,7 +872,7 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
             return ERROR_UNDEFINED_SEMANTIC;
         }
 
-        if (parentheses && has_args) {
+        if (parentheses || has_args) {
             return ERROR_FUNCTION_SEMANTIC;
         }
 
