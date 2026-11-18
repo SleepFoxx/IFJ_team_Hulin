@@ -254,6 +254,10 @@ static int make_id_token(Token* out)
     return make_string_token(out, TOK_ID);
 }
 
+static bool number_followed_by_letter(int c)
+{
+    return isalnum(c) || c == '_';
+}
 /* Make a token for an integer */
 static int make_int_token(Token* out)
 {
@@ -600,6 +604,9 @@ int scanner_next(Token* token_out)
                 state = (c == '.') ? STATE_INT_DOT : STATE_EXP_START;
                 break;
             }
+            if (number_followed_by_letter(c)) {
+                return ERROR_LEXICAL;
+            }
             unget_char(c);
             return make_int_token(token_out);
         case STATE_INT:
@@ -619,6 +626,9 @@ int scanner_next(Token* token_out)
                 }
                 state = (c == '.') ? STATE_INT_DOT : STATE_EXP_START;
                 break;
+            }
+            if (number_followed_by_letter(c)) {
+                return ERROR_LEXICAL;
             }
             unget_char(c);
             return make_int_token(token_out);
@@ -678,7 +688,10 @@ int scanner_next(Token* token_out)
                 break;
             }
             if (c == 'd' || c == 'D') {
-                return make_double_token(token_out);
+                c = next_char();
+            }
+            if (number_followed_by_letter(c)) {
+                return ERROR_LEXICAL;
             }
             unget_char(c);
             return make_double_token(token_out);
@@ -714,7 +727,10 @@ int scanner_next(Token* token_out)
                 break;
             }
             if (c == 'd' || c == 'D') {
-                return make_double_token(token_out);
+                c = next_char();
+            }
+            if (number_followed_by_letter(c)) {
+                return ERROR_LEXICAL;
             }
             unget_char(c);
             return make_double_token(token_out);
