@@ -48,6 +48,7 @@ static void print_bool_lit_value(AstNode* expr);
 static void generate_op_and(AstNode* left_child, AstNode* right_child, int id);
 static void generate_op_or(AstNode* left_child, AstNode* right_child, int id);
 static void generate_for_stmt(AstNode* stmt);
+static void generate_member(AstNode* expr);
 
 void generate_expression(AstNode* expr)
 {
@@ -88,6 +89,9 @@ void generate_expression(AstNode* expr)
         break;
     case AST_IF:
         generate_if_stmt(expr, true);
+        break;
+    case AST_MEMBER:
+        generate_member(expr);
         break;
     default:
         break;
@@ -757,4 +761,36 @@ static void generate_for_stmt(AstNode* stmt)
 
     generate_for_step_update(stmt, current_id);
     printf("LABEL $for_end_%d\n", current_id);
+}
+
+static void generate_member(AstNode* expr)
+{
+    AstNode* receiver = expr->member.receiver;
+    const char* name = expr->member.member_name;
+
+    generate_expression(receiver);
+
+    if (strcmp(name, "length") == 0) {
+        printf("CALL $builtin$strLength\n");
+    } else if (strcmp(name, "toInt") == 0) {
+        printf("FLOAT2INTS\n");
+    } else if (strcmp(name, "floor") == 0) {
+        printf("CALL $builtin$floor\n");
+    } else if (strcmp(name, "toString") == 0) {
+        switch (receiver->type) {
+        case AST_TYPE_INT:
+            printf("CALL $builtin$toStrInt\n");
+            break;
+        case AST_TYPE_DOUBLE:
+            printf("CALL $builtin$toStrDouble\n");
+            break;
+        case AST_TYPE_BOOL:
+            printf("CALL $builtin$toStrBool\n");
+            break;
+        case AST_TYPE_STRING:
+            break;
+        default:
+            break;
+        }
+    }
 }
