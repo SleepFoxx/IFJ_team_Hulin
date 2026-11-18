@@ -78,6 +78,7 @@ static PrecSymbol token_to_prec(const Token* token, bool after)
     case TOK_STRING:
     case TOK_KW_TRUE:
     case TOK_KW_FALSE:
+    case TOK_ISTR_START:
         return PREC_ID;
     default:
         return PREC_DOLLAR;
@@ -288,12 +289,85 @@ static int id_operand(Parser* parser, const char* name, int line, AstNode** out)
     return postfix(parser, out);
 }
 
+/*
+ * One part of s"...", cur tok is TOK_STRING, ID or ISTR_EXPR_START
+ * text stays string, $id and ${expr} are in toStr(...)
+ */
+static int interp_part(Parser* parser, AstNode** out)
+{
+    int line = parser->current_token.line;
+    TokenType type = parser->current_token.type;
+    AstNode* value = NULL;
+    int err = 0;
+    *out = NULL;
+
+    if (type == TOK_STRING || type == TOK_ID) {
+        value = term_node(&parser->current_token);
+        err = advance(parser);
+    } else if (type == TOK_ISTR_EXPR_START) {
+        err = advance(parser);
+        if (err == 0) {
+            err = expr_run(parser, NULL, &value);
+        }
+        if (err == 0 && parser->current_token.type != TOK_ISTR_EXPR_END) {
+            err = ERROR_SYNTAX;
+        }
+        if (err == 0) {
+            err = advance(parser);
+        }
+    } else {
+        err = ERROR_SYNTAX;
+    }
+
+    if (err != 0) {
+        free_ast(value);
+        return err;
+    }
+    *out = (type == TOK_STRING) ? value : create_call_node("toStr", value, line);
+    return 0;
+}
+
+/* Interpolated string, cur tok is ISTR_START
+ * builds part 1 + part 2 + part ...
+ */
+static int interp_string(Parser* parser, AstNode** out)
+{
+    int line = parser->current_token.line;
+    AstNode* result = NULL;
+    *out = NULL;
+
+    int err = advance(parser);
+    while (err == 0 && parser->current_token.type != TOK_ISTR_END) {
+        int part_line = parser->current_token.line;
+        AstNode* part = NULL;
+        err = interp_part(parser, &part);
+        if (err == 0) {
+            result = (result == NULL) ? part : create_binary_node(AST_OP_ADD, result, part, part_line);
+        }
+    }
+    if (err == 0) {
+        err = advance(parser);
+    }
+    if (err != 0) {
+        free_ast(result);
+        return err;
+    }
+    *out = (result != NULL) ? result : create_string_lit_node("", line);
+    return 0;
+}
 /* Curr token is an operand, build its node */
 static int operand(Parser* parser, AstNode** out)
 {
     *out = NULL;
     if (parser->current_token.type == TOK_KW_IF) {
         return parse_if_expr(parser, out);
+    }
+    if (parser->current_token.type == TOK_ISTR_START) {
+        int err = interp_string(parser, out);
+        if (err != 0) {
+            return err;
+        }
+        return postfix(parser, out);
     }
     if (parser->current_token.type != TOK_ID) {
         AstNode* node = term_node(&parser->current_token);

@@ -66,6 +66,11 @@ typedef enum {
     TOK_NOT,
     TOK_AND,
     TOK_OR,
+    TOK_KW_EXTENSION,
+    TOK_ISTR_START,
+    TOK_ISTR_END,
+    TOK_ISTR_EXPR_START,
+    TOK_ISTR_EXPR_END,
 } TokenType;
 
 /* Structure of a token */
