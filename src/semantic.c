@@ -97,10 +97,10 @@ static int analyze_function_body(AstNode* node, SymbolTableEntry* entry, symtabl
     }
 
     AstType declared = node->func.return_type;
-    if(declared == AST_TYPE_UNIT){
+    if (declared == AST_TYPE_UNIT) {
         return 0;
     }
-    if(last->kind == AST_IF && all_branches_return(last)){
+    if (last->kind == AST_IF && all_branches_return(last)) {
         return 0;
     }
 
@@ -227,18 +227,20 @@ static bool all_branches_return(AstNode* statement)
     return false;
 }
 
-static AstType branch_type(AstNode* branch){
+static AstType branch_type(AstNode* branch)
+{
     AstNode* last = last_statement(branch);
-    if(last == NULL){
+    if (last == NULL) {
         return AST_TYPE_UNIT;
     }
-    if(last->kind == AST_RETURN){
+    if (last->kind == AST_RETURN) {
         return AST_TYPE_ANY;
     }
     return statement_result_type(last);
 }
 
-static AstType merge_branch_types(AstType left, AstType right){
+static AstType merge_branch_types(AstType left, AstType right)
+{
     if (left == AST_TYPE_ANY) {
         return right;
     }
@@ -451,7 +453,8 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         node->type = entry->type;
         entry->is_defined = true;
     } break;
-    case AST_IF:
+    case AST_IF: {
+
         error = semantic_analysis(node->if_stmt.condition, symtable);
         if (error != 0) {
             return error;
@@ -472,7 +475,8 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         AstType else_type = node->if_stmt.else_branch == NULL ? AST_TYPE_UNIT : branch_type(node->if_stmt.else_branch);
 
         node->type = merge_branch_types(then_type, else_type);
-        break;
+
+    } break;
     case AST_WHILE:
         error = semantic_analysis(node->while_stmt.condition, symtable);
         if (error != 0) {
@@ -486,6 +490,69 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
             return error;
         }
         break;
+    case AST_FOR: {
+        AstNode* bounds[3] = { node->for_stmt.from, node->for_stmt.to, node->for_stmt.step };
+        for (int i = 0; i < 3; i++) {
+            if (bounds[i] == NULL) {
+                continue;
+            }
+            error = semantic_analysis(bounds[i], symtable);
+            if (error != 0) {
+                return error;
+            }
+            if (bounds[i]->type != AST_TYPE_INT) {
+                return ERROR_TYPE_SEMANTIC;
+            }
+        }
+
+        AstNode* step = node->for_stmt.step;
+        if (step != NULL && step->kind == AST_INT_LIT && step->int_lit.value == 0) {
+            return ERROR_OTHER_SEMANTIC;
+        }
+
+        if (!scope_push(symtable)) {
+            return ERROR_INTERNAL;
+        }
+
+        SymbolTableEntry loop_var = { 0 };
+        loop_var.name = node->for_stmt.loop_var_name;
+        loop_var.kind = KIND_VARIABLE;
+        loop_var.type = AST_TYPE_INT;
+        loop_var.mutability = IMMUTABLE;
+        loop_var.is_defined = true;
+        loop_var.local_id = ++unique_var_id;
+
+        node->for_stmt.local_id = loop_var.local_id;
+        node->for_stmt.limit_id = ++unique_var_id;
+        node->for_stmt.step_id = ++unique_var_id;
+
+        error = symtable_insert(symtable, node->for_stmt.loop_var_name, loop_var);
+        if (error != 0) {
+            return error;
+        }
+
+        for (AstNode* cond = node->for_stmt.conditions; cond != NULL; cond = cond->next) {
+            error = semantic_analysis(cond, symtable);
+            if (error != 0) {
+                return error;
+            }
+
+            if (cond->type != AST_TYPE_BOOL) {
+                return ERROR_TYPE_SEMANTIC;
+            }
+        }
+
+        error = semantic_analysis(node->for_stmt.body, symtable);
+        if (error != 0) {
+            return error;
+        }
+
+        if (!scope_pop(symtable)) {
+            return ERROR_INTERNAL;
+        }
+        node->type = AST_TYPE_UNIT;
+
+    } break;
     case AST_RETURN: {
         // Check if we are inside a function
         SymbolTableEntry* func_return = symtable_lookup(symtable, "%return");
