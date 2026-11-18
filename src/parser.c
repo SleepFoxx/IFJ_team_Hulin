@@ -826,6 +826,11 @@ static int parse_if(Parser* p, bool is_expr, AstNode** out_if)
     return 0;
 }
 
+int parse_if_expr(Parser* p, AstNode** out_if)
+{
+    return parse_if(p, true, out_if);
+}
+
 /* <for_stmt> -> for <for_header> TOK_KW_DO <branch> */
 /* <for_header> -> <generator> <guards> */
 static int parse_for(Parser* p, AstNode** out_for)
