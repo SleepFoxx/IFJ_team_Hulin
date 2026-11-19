@@ -29,6 +29,7 @@ static void generate_builtin_ord(void);
 static void generate_builtin_chr(void);
 static void generate_builtin_print_call(AstNode* expr);
 static void generate_builtin_to_str_call(AstNode* expr);
+static void generate_builtin_floor(void);
 
 void generate_builtin_function_definitions(void)
 {
@@ -46,6 +47,7 @@ void generate_builtin_function_definitions(void)
     generate_builtin_substr();
     generate_builtin_ord();
     generate_builtin_chr();
+    generate_builtin_floor();
 }
 
 bool generate_builtin_call(AstNode* expr)
@@ -413,6 +415,29 @@ static void generate_builtin_chr(void)
 
         "PUSHS LF@res\n"
 
+        "POPFRAME\n"
+        "RETURN\n");
+}
+
+static void generate_builtin_floor(void)
+{
+    printf(
+        "LABEL $builtin$floor\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@x\n"
+        "POPS LF@x\n"
+        "DEFVAR LF@i\n"
+        "DEFVAR LF@i_float\n"
+        "DEFVAR LF@need_corr\n"
+        "FLOAT2INT LF@i LF@x\n"
+        "INT2FLOAT LF@i_float LF@i\n"
+        "GT LF@need_corr LF@i_float LF@x\n"
+        "JUMPIFEQ $builtin$floor$no_corr LF@need_corr bool@false\n"
+        "SUB LF@i LF@i int@1\n"
+        "LABEL $builtin$floor$no_corr\n"
+        "INT2FLOAT LF@i_float LF@i\n"
+        "PUSHS LF@i_float\n"
         "POPFRAME\n"
         "RETURN\n");
 }
