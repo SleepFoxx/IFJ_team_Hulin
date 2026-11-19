@@ -310,20 +310,17 @@ static void generate_unary_kind(AstNode* expr)
 
 static AstNode* get_function_first_parameter(AstNode* expr)
 {
-    AstNode* param = NULL;
     if (program_root != NULL && program_root->kind == AST_PROGRAM) {
         AstNode* child = program_root->program.first_child;
         while (child != NULL) {
-            bool is_called_function = (child->kind == AST_FUNC && !child->func.is_main && strcmp(child->func.name, expr->call.name) == 0);
-
+            bool is_called_function = (child->kind == AST_FUNC && !child->func.is_main && !child->func.is_extension && strcmp(child->func.name, expr->call.name) == 0);
             if (is_called_function) {
-                param = child->func.first_param;
-                break;
+                return child->func.first_param;
             }
             child = child->next;
         }
     }
-    return param;
+    return NULL;
 }
 
 static void check_convert_int_to_double(AstType target_type, AstType expr_type)
@@ -417,6 +414,24 @@ static void generate_while_stmt(AstNode* stmt)
     printf("LABEL $while_end_%d\n", current_id);
 }
 
+static const char* ast_type_to_string(AstType type)
+{
+    switch (type) {
+    case AST_TYPE_INT:
+        return "Int";
+    case AST_TYPE_DOUBLE:
+        return "Double";
+    case AST_TYPE_STRING:
+        return "String";
+    case AST_TYPE_BOOL:
+        return "Bool";
+    case AST_TYPE_UNIT:
+        return "Unit";
+    default:
+        return "Unknown";
+    }
+}
+
 static void generate_return_stmt(AstNode* stmt)
 {
     if (current_func_node != NULL && current_func_node->func.is_main) {
@@ -440,7 +455,12 @@ static void generate_return_stmt(AstNode* stmt)
     } else {
         printf("PUSHS nil@nil\n");
     }
-    printf("JUMP $fn$%s_$end\n", current_func_node->func.name);
+    if (current_func_node->func.is_extension) {
+        const char* type_str = ast_type_to_string(current_func_node->func.receiver_type);
+        printf("JUMP $ext$%s_%s_$end\n", type_str, current_func_node->func.name);
+    } else {
+        printf("JUMP $fn$%s_$end\n", current_func_node->func.name);
+    }
 }
 
 static void generate_all_var_declarations(AstNode* node)
@@ -580,23 +600,6 @@ static void generate_main_func(AstNode* func_node)
     printf("EXIT int@0\n");
 }
 
-static const char* ast_type_to_string(AstType type)
-{
-    switch (type) {
-    case AST_TYPE_INT:
-        return "Int";
-    case AST_TYPE_DOUBLE:
-        return "Double";
-    case AST_TYPE_STRING:
-        return "String";
-    case AST_TYPE_BOOL:
-        return "Bool";
-    case AST_TYPE_UNIT:
-        return "Unit";
-    default:
-        return "Unknown";
-    }
-}
 static void generate_func(AstNode* func_node)
 {
     current_func_node = func_node;
@@ -800,7 +803,7 @@ static bool generate_builtin_member(AstNode* expr)
     bool has_paren = expr->member.has_parentheses;
 
     if (strcmp(name, "length") == 0) {
-        if (has_paren)
+        if (has_paren || receiver->type != AST_TYPE_STRING)
             return false;
         generate_expression(receiver);
         printf("CALL $builtin$strLength\n");
@@ -808,11 +811,17 @@ static bool generate_builtin_member(AstNode* expr)
     } else if (strcmp(name, "toInt") == 0) {
         if (has_paren)
             return false;
-        generate_expression(receiver);
-        printf("FLOAT2INTS\n");
-        return true;
+        if (receiver->type == AST_TYPE_DOUBLE) {
+            generate_expression(receiver);
+            printf("FLOAT2INTS\n");
+            return true;
+        } else if (receiver->type == AST_TYPE_INT) {
+            generate_expression(receiver);
+            return true;
+        }
+        return false;
     } else if (strcmp(name, "floor") == 0) {
-        if (has_paren)
+        if (has_paren || receiver->type != AST_TYPE_DOUBLE)
             return false;
         generate_expression(receiver);
         printf("CALL $builtin$floor\n");
@@ -833,6 +842,9 @@ static bool generate_builtin_member(AstNode* expr)
             break;
         case AST_TYPE_STRING:
             break;
+        case AST_TYPE_UNIT:
+            printf("CALL $builtin$toStrUnit\n");
+            break;
         default:
             break;
         }
@@ -841,12 +853,13 @@ static bool generate_builtin_member(AstNode* expr)
     return false;
 }
 
-static AstNode* get_function_node(const char* func_name)
+static AstNode* get_extension_node(const char* func_name, AstType receiver_type)
 {
     if (program_root != NULL && program_root->kind == AST_PROGRAM) {
         AstNode* child = program_root->program.first_child;
         while (child != NULL) {
-            if (child->kind == AST_FUNC && !child->func.is_main && strcmp(child->func.name, func_name) == 0) {
+            bool is_match = (child->kind == AST_FUNC && !child->func.is_main && child->func.is_extension && child->func.receiver_type == receiver_type && strcmp(child->func.name, func_name) == 0);
+            if (is_match) {
                 return child;
             }
             child = child->next;
@@ -862,7 +875,7 @@ static void generate_extension_member(AstNode* expr)
     bool has_parentheses = expr->member.has_parentheses;
     const char* type_str = ast_type_to_string(receiver->type);
 
-    AstNode* func_node = get_function_node(name);
+    AstNode* func_node = get_extension_node(name, receiver->type);
 
     generate_expression(receiver);
     AstNode* param = (func_node != NULL) ? func_node->func.first_param : NULL;
