@@ -50,6 +50,21 @@ static void generate_op_or(AstNode* left_child, AstNode* right_child, int id);
 static void generate_for_stmt(AstNode* stmt);
 static void generate_member(AstNode* expr);
 
+static void generate_op_le_ge(const char* strict_op)
+{
+    printf(
+        "POPS GF@$temp_2\n"
+        "POPS GF@$temp_1\n"
+        "PUSHS GF@$temp_1\n"
+        "PUSHS GF@$temp_2\n"
+        "%s\n"
+        "PUSHS GF@$temp_1\n"
+        "PUSHS GF@$temp_2\n"
+        "EQS\n"
+        "ORS\n",
+        strict_op);
+}
+
 void generate_expression(AstNode* expr)
 {
     if (expr == NULL)
@@ -241,12 +256,10 @@ static void generate_binary_kind(AstNode* expr)
         printf("GTS\n");
         break;
     case AST_OP_LE:
-        printf("GTS\n");
-        printf("NOTS\n");
+        generate_op_le_ge("LTS");
         break;
     case AST_OP_GE:
-        printf("LTS\n");
-        printf("NOTS\n");
+        generate_op_le_ge("GTS");
         break;
     case AST_OP_EQ:
         printf("EQS\n");
