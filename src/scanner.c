@@ -98,6 +98,7 @@ static bool indent_done = false;
 static int logical_indent = 0;
 static int paren_depth = 0;
 static bool pending_div = false;
+static bool pending_dot = false;
 
 static int* indent_stack = NULL;
 static size_t indent_count = 0;
@@ -127,6 +128,7 @@ void scanner_init(FILE* input_file)
     logical_indent = 0;
     paren_depth = 0;
     pending_div = false;
+    pending_dot = false;
     indent_count = 0;
     interp_count = 0;
 }
@@ -341,6 +343,11 @@ int scanner_next(Token* token_out)
         buffer_ready = true;
     }
     dstring_clear(&buffer);
+
+    if (pending_dot) {
+        pending_dot = false;
+        return make_token(token_out, TOK_DOT);
+    }
 
     if (pending_div) {
         bool emitted;
@@ -707,6 +714,10 @@ int scanner_next(Token* token_out)
                 break;
             }
             unget_char(c);
+            if (isalpha(c) || c == '_') {
+                pending_dot = true;
+                return make_int_token(token_out);
+            }
             return ERROR_LEXICAL;
         case STATE_DOUBLE:
             if (isdigit(c)) {
