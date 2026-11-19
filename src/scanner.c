@@ -97,6 +97,7 @@ static bool tab_in_indent = false;
 static bool indent_done = false;
 static int logical_indent = 0;
 static int paren_depth = 0;
+static bool pending_div = false;
 
 static int* indent_stack = NULL;
 static size_t indent_count = 0;
@@ -125,6 +126,7 @@ void scanner_init(FILE* input_file)
     indent_done = false;
     logical_indent = 0;
     paren_depth = 0;
+    pending_div = false;
     indent_count = 0;
     interp_count = 0;
 }
@@ -284,6 +286,40 @@ static int make_at_main_token(Token* out)
     return make_token(out, TOK_AT_MAIN);
 }
 
+/* Indentation of first token on line
+ * Returns 0 if token may follow, otherwise value for scanner_next
+ * indent/dedent token stored in token_out
+ */
+static int handle_line_start(Token* token_out, bool* emitted)
+{
+    *emitted = false;
+    if (tab_in_indent) {
+        return ERROR_LEXICAL;
+    }
+    if (paren_depth > 0) {
+        if (line_indent <= logical_indent) {
+            return ERROR_LEXICAL;
+        }
+    } else if (line_indent > indent_top()) {
+        if (indent_push(line_indent) != 0) {
+            return ERROR_INTERNAL;
+        }
+        *emitted = true;
+        return make_token(token_out, TOK_INDENT);
+    } else if (line_indent < indent_top()) {
+        indent_count--;
+        if (line_indent > indent_top()) {
+            return ERROR_LEXICAL;
+        }
+        *emitted = true;
+        return make_token(token_out, TOK_DEDENT);
+    } else {
+        logical_indent = line_indent;
+    }
+    at_line_start = false;
+    return 0;
+}
+
 int scanner_next(Token* token_out)
 {
     token_out->type = TOK_EOF;
@@ -306,6 +342,16 @@ int scanner_next(Token* token_out)
     }
     dstring_clear(&buffer);
 
+    if (pending_div) {
+        bool emitted;
+        int err = handle_line_start(token_out, &emitted);
+        if (err != 0 || emitted) {
+            return err;
+        }
+        pending_div = false;
+        return make_token(token_out, TOK_DIV);
+    }
+
     ScannerState state = STATE_START;
 
     if (interp_count > 0 && !interp_stack[interp_count - 1].in_expr) {
@@ -326,30 +372,12 @@ int scanner_next(Token* token_out)
                 return ERROR_LEXICAL;
             }
             if (at_line_start && c != ' ' && c != '\t' && c != '\n' && c != EOF && c != '/') {
-                if (tab_in_indent) {
-                    return ERROR_LEXICAL;
-                }
-                if (paren_depth > 0) {
-                    if (line_indent <= logical_indent) {
-                        return ERROR_LEXICAL;
-                    }
-                } else if (line_indent > indent_top()) {
-                    if (indent_push(line_indent) != 0) {
-                        return ERROR_INTERNAL;
-                    }
+                bool emitted;
+                int err = handle_line_start(token_out, &emitted);
+                if (err != 0 || emitted) {
                     unget_char(c);
-                    return make_token(token_out, TOK_INDENT);
-                } else if (line_indent < indent_top()) {
-                    indent_count--;
-                    if (line_indent > indent_top()) {
-                        return ERROR_LEXICAL;
-                    }
-                    unget_char(c);
-                    return make_token(token_out, TOK_DEDENT);
-                } else {
-                    logical_indent = line_indent;
+                    return err;
                 }
-                at_line_start = false;
             }
             switch (c) {
             case ' ':
@@ -538,6 +566,17 @@ int scanner_next(Token* token_out)
                     unget_char(c);
                     if (eol_required) {
                         return ERROR_LEXICAL;
+                    }
+                    if (at_line_start) {
+                        bool emitted;
+                        int err = handle_line_start(token_out, &emitted);
+                        if (err != 0) {
+                            return err;
+                        }
+                        if (emitted) {
+                            pending_div = true;
+                            return 0;
+                        }
                     }
                     return make_token(token_out, TOK_DIV);
                 }
