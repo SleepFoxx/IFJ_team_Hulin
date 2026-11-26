@@ -31,6 +31,7 @@ void generate_code(AstNode* root)
     generate_user_function_definitions(root);
 }
 
+/* Forward declarations of internal helper functions */
 static void generate_string_lit(const char* str);
 static void generate_var(AstNode* expr);
 static void generate_op_add(AstType expression_type);
@@ -50,6 +51,10 @@ static void generate_op_or(AstNode* left_child, AstNode* right_child, int id);
 static void generate_for_stmt(AstNode* stmt);
 static void generate_member(AstNode* expr);
 
+/**
+ * Generates stack instructions for <= and >= comparisons
+ * @param strict_op "LTS" or "GTS"
+ */
 static void generate_op_le_ge(const char* strict_op)
 {
     printf(
@@ -146,6 +151,10 @@ void generate_statement(AstNode* stmt)
     }
 }
 
+/**
+ * Prints unique local variable name in LF@<name>_<local_id> format
+ * @param stmt AST node with variable info
+ */
 static void print_var_name(AstNode* stmt)
 {
     if (stmt == NULL)
@@ -184,6 +193,10 @@ static void print_var_name(AstNode* stmt)
     printf("LF@%s_%d", name, local_id);
 }
 
+/**
+ * Escapes special characters in a string literal and pushes it onto the stack
+ * @param str Input string
+ */
 static void generate_string_lit(const char* str)
 {
     if (str == NULL) {
@@ -194,7 +207,7 @@ static void generate_string_lit(const char* str)
     for (int i = 0; str[i] != '\0'; i++) {
         unsigned char c = (unsigned char)str[i];
 
-        if (c <= 32 || c == 35 || c == 92) {
+        if (c <= 32 || c == 35 || c == 92) { // escape whitespace,'#' and '\'
             printf("\\%03d", c);
         } else {
             putchar(c);
@@ -203,6 +216,10 @@ static void generate_string_lit(const char* str)
     printf("\n");
 }
 
+/**
+ * Pushes a local variable's value onto the data stack
+ * @param expr AST variable node
+ */
 static void generate_var(AstNode* expr)
 {
     printf("PUSHS ");
@@ -210,6 +227,10 @@ static void generate_var(AstNode* expr)
     printf("\n");
 }
 
+/**
+ * Generates instructions for binary operators with implicit int-to-double promotion
+ * @param expr AST binary node
+ */
 static void generate_binary_kind(AstNode* expr)
 {
     static int and_or_counter = 0;
@@ -273,6 +294,10 @@ static void generate_binary_kind(AstNode* expr)
     }
 }
 
+/**
+ * Generates string concatenation or numeric addition
+ * @param expression_type Result type of the expression
+ */
 static void generate_op_add(AstType expression_type)
 {
     if (expression_type == AST_TYPE_STRING) {
@@ -286,6 +311,10 @@ static void generate_op_add(AstType expression_type)
     }
 }
 
+/**
+ * Generates float or integer division
+ * @param expression_type Result type of the expression
+ */
 static void generate_op_div(AstType expression_type)
 {
     if (expression_type == AST_TYPE_DOUBLE)
@@ -294,6 +323,10 @@ static void generate_op_div(AstType expression_type)
         printf("IDIVS\n");
 }
 
+/**
+ * Negates a numeric value on top of the stack
+ * @param expression_type Type of the operand
+ */
 static void generate_op_neg(AstType expression_type)
 {
     if (expression_type == AST_TYPE_DOUBLE) {
@@ -305,6 +338,10 @@ static void generate_op_neg(AstType expression_type)
     }
 }
 
+/**
+ * Generates instructions for unary operators (- and !)
+ * @param expr AST unary node
+ */
 static void generate_unary_kind(AstNode* expr)
 {
     generate_expression(expr->unary.operand);
@@ -321,6 +358,11 @@ static void generate_unary_kind(AstNode* expr)
     }
 }
 
+/**
+ * Finds the first parameter node of a called user function
+ * @param expr AST call node
+ * @return First parameter AST node or NULL
+ */
 static AstNode* get_function_first_parameter(AstNode* expr)
 {
     if (program_root != NULL && program_root->kind == AST_PROGRAM) {
@@ -336,6 +378,11 @@ static AstNode* get_function_first_parameter(AstNode* expr)
     return NULL;
 }
 
+/**
+ * generates INT2FLOATS if converting Int to Double
+ * @param target_type Expected type
+ * @param expr_type Actual expression type
+ */
 static void check_convert_int_to_double(AstType target_type, AstType expr_type)
 {
     if (target_type == AST_TYPE_DOUBLE && expr_type == AST_TYPE_INT) {
@@ -343,6 +390,10 @@ static void check_convert_int_to_double(AstType target_type, AstType expr_type)
     }
 }
 
+/**
+ * Generates a built-in or user-defined function call
+ * @param expr AST call node
+ */
 static void generate_call(AstNode* expr)
 {
     if (generate_builtin_call(expr) == true) {
@@ -362,6 +413,10 @@ static void generate_call(AstNode* expr)
     printf("CALL $fn$%s\n", expr->call.name);
 }
 
+/**
+ * Initializes a local variable
+ * @param stmt AST variable definition node
+ */
 static void generate_var_def(AstNode* stmt)
 {
     bool has_initial_val = (stmt->var_def.initial_value != NULL);
@@ -383,6 +438,10 @@ static void generate_var_def(AstNode* stmt)
     }
 }
 
+/**
+ * Evaluates expression and assigns it to a variable
+ * @param stmt AST assignment node
+ */
 static void generate_assign(AstNode* stmt)
 {
     generate_expression(stmt->assign.value);
@@ -392,6 +451,12 @@ static void generate_assign(AstNode* stmt)
     printf("\n");
 }
 
+
+/**
+ * Generates if-else branching
+ * @param stmt AST if node
+ * @param returns_value True if used as an expression
+ */
 static void generate_if_stmt(AstNode* stmt, bool returns_value)
 {
     static int if_counter = 0;
@@ -411,6 +476,10 @@ static void generate_if_stmt(AstNode* stmt, bool returns_value)
     printf("LABEL $if_end_%d\n", current_id);
 }
 
+/**
+ * Generates a while loop
+ * @param stmt AST while node
+ */
 static void generate_while_stmt(AstNode* stmt)
 {
     static int while_counter = 0;
@@ -427,6 +496,11 @@ static void generate_while_stmt(AstNode* stmt)
     printf("LABEL $while_end_%d\n", current_id);
 }
 
+/**
+ * Converts AstType enum to string
+ * @param type AST type enum
+ * @return Type name string
+ */
 static const char* ast_type_to_string(AstType type)
 {
     switch (type) {
@@ -445,6 +519,10 @@ static const char* ast_type_to_string(AstType type)
     }
 }
 
+/**
+ * Handles return statements and jumps to function epilogue
+ * @param stmt AST return node
+ */
 static void generate_return_stmt(AstNode* stmt)
 {
     if (current_func_node != NULL && current_func_node->func.is_main) {
@@ -476,6 +554,10 @@ static void generate_return_stmt(AstNode* stmt)
     }
 }
 
+/**
+ * Generate all DEFVAR instructions at the start of a function frame
+ * @param node AST node to traverse
+ */
 static void generate_all_var_declarations(AstNode* node)
 {
     if (node == NULL)
@@ -522,6 +604,11 @@ static void generate_all_var_declarations(AstNode* node)
     }
 }
 
+/**
+ * Checks if a statement produces a value at the end of a block
+ * @param stmt AST node
+ * @return True if value-producing
+ */
 static bool is_value_expression(AstNode* stmt)
 {
     if (stmt == NULL)
@@ -542,6 +629,12 @@ static bool is_value_expression(AstNode* stmt)
     return true;
 }
 
+/**
+ * Generates statements in a block
+ * @param stmt AST block node
+ * @param returns_value True if block returns a value
+ * @param target_type Expected return type
+ */
 static void generate_block(AstNode* stmt, bool returns_value, AstType target_type)
 {
     if (stmt == NULL) {
@@ -579,6 +672,10 @@ static void generate_block(AstNode* stmt, bool returns_value, AstType target_typ
     }
 }
 
+/**
+ * Pops function arguments from stack in reverse order into local parameters
+ * @param param First parameter AST node
+ */
 static void generate_parameters_reversed(AstNode* param)
 {
     if (param == NULL) {
@@ -595,6 +692,10 @@ static void generate_parameters_reversed(AstNode* param)
     printf("\n");
 }
 
+/**
+ * Generates the $main entry point function and program exit
+ * @param func_node AST main function node
+ */
 static void generate_main_func(AstNode* func_node)
 {
     printf("LABEL $main\n");
@@ -613,6 +714,10 @@ static void generate_main_func(AstNode* func_node)
     printf("EXIT int@0\n");
 }
 
+/**
+ * Generates a user-defined or extension function definition
+ * @param func_node AST function node
+ */
 static void generate_func(AstNode* func_node)
 {
     current_func_node = func_node;
@@ -654,6 +759,10 @@ static void generate_func(AstNode* func_node)
     current_func_node = NULL;
 }
 
+/**
+ * Generates all user-defined functions in the program
+ * @param root AST program root node
+ */
 static void generate_user_function_definitions(AstNode* root)
 {
     if (root != NULL && root->kind == AST_PROGRAM) {
@@ -667,6 +776,10 @@ static void generate_user_function_definitions(AstNode* root)
     }
 }
 
+/**
+ * Prints boolean literal value "true" or "false"
+ * @param expr AST bool literal node
+ */
 static void print_bool_lit_value(AstNode* expr)
 {
     if (expr->bool_lit.value == true) {
@@ -676,6 +789,12 @@ static void print_bool_lit_value(AstNode* expr)
     }
 }
 
+/**
+ * Generates short-circuit logical AND
+ * @param left_child Left operand
+ * @param right_child Right operand
+ * @param id Unique label ID
+ */
 static void generate_op_and(AstNode* left_child, AstNode* right_child, int id)
 {
     generate_expression(left_child);
@@ -690,6 +809,12 @@ static void generate_op_and(AstNode* left_child, AstNode* right_child, int id)
     printf("LABEL $and_end_%d\n", id);
 }
 
+/**
+ * Generates short-circuit logical OR
+ * @param left_child Left operand
+ * @param right_child Right operand
+ * @param id Unique label ID
+ */
 static void generate_op_or(AstNode* left_child, AstNode* right_child, int id)
 {
     generate_expression(left_child);
@@ -704,6 +829,11 @@ static void generate_op_or(AstNode* left_child, AstNode* right_child, int id)
     printf("LABEL $or_end_%d\n", id);
 }
 
+/**
+ * Initializes for-loop variable, limit, and step (exits with 40 if step is 0)
+ * @param stmt AST for node
+ * @param id Unique loop ID
+ */
 static void generate_for_init(AstNode* stmt, int id)
 {
     int limit_id = stmt->for_stmt.limit_id;
@@ -730,6 +860,11 @@ static void generate_for_init(AstNode* stmt, int id)
     printf("EXIT int@40\n");
 }
 
+/**
+ * Checks for-loop termination condition for positive or negative steps
+ * @param stmt AST for node
+ * @param id Unique loop ID
+ */
 static void generate_for_bound_check(AstNode* stmt, int id)
 {
     int limit_id = stmt->for_stmt.limit_id;
@@ -767,6 +902,11 @@ static void generate_for_bound_check(AstNode* stmt, int id)
     printf("JUMPIFEQS $for_end_%d\n", id);
 }
 
+/**
+ * Evaluates optional guard conditions in a for-loop header
+ * @param stmt AST for node
+ * @param id Unique loop ID
+ */
 static void generate_for_guards(AstNode* stmt, int id)
 {
     printf("LABEL $for_guards_%d\n", id);
@@ -779,6 +919,11 @@ static void generate_for_guards(AstNode* stmt, int id)
     }
 }
 
+/**
+ * Updates the for-loop variable by step and jumps to loop start
+ * @param stmt AST for node
+ * @param id Unique loop ID
+ */
 static void generate_for_step_update(AstNode* stmt, int id)
 {
     int step_id = stmt->for_stmt.step_id;
@@ -792,6 +937,10 @@ static void generate_for_step_update(AstNode* stmt, int id)
     printf("JUMP $for_start_%d\n", id);
 }
 
+/**
+ * Generates a complete for-loop across all four phases
+ * @param stmt AST for node
+ */
 static void generate_for_stmt(AstNode* stmt)
 {
     static int for_counter = 0;
@@ -809,6 +958,11 @@ static void generate_for_stmt(AstNode* stmt)
     printf("LABEL $for_end_%d\n", current_id);
 }
 
+/**
+ * Generates built-in member properties/methods (length, toInt, floor, toString)
+ * @param expr AST member node
+ * @return True if handled as built-in
+ */
 static bool generate_builtin_member(AstNode* expr)
 {
     AstNode* receiver = expr->member.receiver;
@@ -866,6 +1020,12 @@ static bool generate_builtin_member(AstNode* expr)
     return false;
 }
 
+/**
+ * Finds a user-defined extension function by name and receiver type
+ * @param func_name Function name
+ * @param receiver_type Receiver AST type
+ * @return Matching AST function node or NULL
+ */
 static AstNode* get_extension_node(const char* func_name, AstType receiver_type)
 {
     if (program_root != NULL && program_root->kind == AST_PROGRAM) {
@@ -881,6 +1041,10 @@ static AstNode* get_extension_node(const char* func_name, AstType receiver_type)
     return NULL;
 }
 
+/**
+ * Generates a call to a user-defined extension function
+ * @param expr AST member node
+ */
 static void generate_extension_member(AstNode* expr)
 {
     AstNode* receiver = expr->member.receiver;
@@ -911,6 +1075,10 @@ static void generate_extension_member(AstNode* expr)
     printf("CALL $ext$%s_%s\n", type_str, name);
 }
 
+/**
+ * Chooses member generation from built-in or extension functions
+ * @param expr AST member node
+ */
 static void generate_member(AstNode* expr)
 {
     if (generate_builtin_member(expr)) {

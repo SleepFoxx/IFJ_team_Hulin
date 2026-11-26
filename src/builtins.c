@@ -13,7 +13,6 @@
 #include <stdio.h>
 #include <string.h>
 
-static void generate_builtin_print(void);
 static void generate_builtin_read_line(void);
 static void generate_builtin_read_int(void);
 static void generate_builtin_read_double(void);
@@ -33,7 +32,6 @@ static void generate_builtin_floor(void);
 
 void generate_builtin_function_definitions(void)
 {
-    generate_builtin_print();
     generate_builtin_read_line();
     generate_builtin_read_int();
     generate_builtin_read_double();
@@ -87,6 +85,10 @@ bool generate_builtin_call(AstNode* expr)
     return false;
 }
 
+/**
+ * Generates inline print call (prints "()" for Unit or the value itself) and pushes nil
+ * @param expr AST call node for print
+ */
 static void generate_builtin_print_call(AstNode* expr)
 {
     AstNode* arg = expr->call.first_arg;
@@ -101,6 +103,10 @@ static void generate_builtin_print_call(AstNode* expr)
     printf("PUSHS nil@nil\n");
 }
 
+/**
+ * Evaluates the argument and calls the type-specific toStr built-in function
+ * @param expr AST call node for toStr
+ */
 static void generate_builtin_to_str_call(AstNode* expr)
 {
     AstNode* arg = expr->call.first_arg;
@@ -116,20 +122,9 @@ static void generate_builtin_to_str_call(AstNode* expr)
     }
 }
 
-static void generate_builtin_print(void)
-{
-    printf(
-        "LABEL $builtin$print\n"
-        "CREATEFRAME\n"
-        "PUSHFRAME\n"
-        "DEFVAR LF@val\n"
-        "POPS LF@val\n"
-        "WRITE LF@val\n"
-        "PUSHS nil@nil\n"
-        "POPFRAME\n"
-        "RETURN\n");
-}
-
+/**
+ * Generates $builtin$readLine (reads a string from stdin, returns "" on EOF/nil)
+ */
 static void generate_builtin_read_line(void)
 {
     printf(
@@ -151,6 +146,9 @@ static void generate_builtin_read_line(void)
         "RETURN\n");
 }
 
+/**
+ * Generates $builtin$readInt (reads an integer from stdin, returns 0 on invalid input)
+ */
 static void generate_builtin_read_int(void)
 {
     printf(
@@ -172,6 +170,9 @@ static void generate_builtin_read_int(void)
         "RETURN\n");
 }
 
+/**
+ * Generates $builtin$readDouble (reads a float from stdin, returns 0.0 on invalid input)
+ */
 static void generate_builtin_read_double(void)
 {
     printf(
@@ -193,6 +194,9 @@ static void generate_builtin_read_double(void)
         "RETURN\n");
 }
 
+/**
+ * Generates $builtin$readBoolean (reads a bool from stdin, returns false on invalid input)
+ */
 static void generate_builtin_read_boolean(void)
 {
     printf(
@@ -214,6 +218,9 @@ static void generate_builtin_read_boolean(void)
         "RETURN\n");
 }
 
+/**
+ * Generates $builtin$toStrInt to convert an integer to a string
+ */
 static void generate_builtin_to_str_int(void)
 {
     printf(
@@ -229,6 +236,9 @@ static void generate_builtin_to_str_int(void)
         "RETURN\n");
 }
 
+/**
+ * Generates $builtin$toStrDouble to convert a float to a string
+ */
 static void generate_builtin_to_str_double(void)
 {
     printf(
@@ -244,6 +254,9 @@ static void generate_builtin_to_str_double(void)
         "RETURN\n");
 }
 
+/**
+ * Generates $builtin$toStrUnit to convert Unit (nil) to "()"
+ */
 static void generate_builtin_to_str_unit(void)
 {
     printf(
@@ -257,6 +270,9 @@ static void generate_builtin_to_str_unit(void)
         "RETURN\n");
 }
 
+/**
+ * Generates $builtin$toStrBool to convert a boolean to "true" or "false"
+ */
 static void generate_builtin_to_str_bool(void)
 {
     printf(
@@ -276,6 +292,9 @@ static void generate_builtin_to_str_bool(void)
         "RETURN\n");
 }
 
+/**
+ * Generates $builtin$toInt to truncate a float to an integer
+ */
 static void generate_builtin_to_int(void)
 {
     printf(
@@ -291,6 +310,9 @@ static void generate_builtin_to_int(void)
         "RETURN\n");
 }
 
+/**
+ * Generates $builtin$strLength to compute the length of a string
+ */
 static void generate_builtin_str_length(void)
 {
     printf(
@@ -306,6 +328,9 @@ static void generate_builtin_str_length(void)
         "RETURN\n");
 }
 
+/**
+ * Generates $builtin$subStr to extract a substring [start, end) or exit with 40 on invalid bounds
+ */
 static void generate_builtin_substr(void)
 {
     printf(
@@ -365,6 +390,9 @@ static void generate_builtin_substr(void)
         "EXIT int@40\n");
 }
 
+/**
+ * Generates $builtin$ord to return the ASCII value at index or -1 if out of bounds
+ */
 static void generate_builtin_ord(void)
 {
     printf(
@@ -399,6 +427,9 @@ static void generate_builtin_ord(void)
         "RETURN\n");
 }
 
+/**
+ * Generates $builtin$chr to convert an integer ASCII code to a single-character string
+ */
 static void generate_builtin_chr(void)
 {
     printf(
@@ -419,6 +450,9 @@ static void generate_builtin_chr(void)
         "RETURN\n");
 }
 
+/**
+ * Generates $builtin$floor to round a float down
+ */
 static void generate_builtin_floor(void)
 {
     printf(
