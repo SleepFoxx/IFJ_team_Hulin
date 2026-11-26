@@ -39,6 +39,11 @@ static const char prec_table[PREC_COUNT][PREC_COUNT] = {
     { '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '<', '>', '<', '>', '<', '<', '>' },
 };
 
+/* Map the current token to a symbol in prec table
+ * after = true if operand was read just before
+ * IDs, literals, true/false are operands
+ * other token ends the expression
+ */
 static PrecSymbol token_to_prec(const Token* token, bool after)
 {
     switch (token->type) {
@@ -437,6 +442,10 @@ static bool is_binary(PrecSymbol symbol)
     return (symbol >= PREC_PLUS && symbol <= PREC_NEQ) || symbol == PREC_AND || symbol == PREC_OR;
 }
 
+/* Reduce the handle on top of stack
+ * result is pushed back as ITEM_EXPR
+ * return 0, ERROR_SYNTAX or ERROR_INTERNAL
+ */
 static int reduce(Stack* stack)
 {
     StackItem h[3];
@@ -485,6 +494,13 @@ static int reduce(Stack* stack)
     return stack_push(stack, (StackItem) { .kind = ITEM_EXPR, .sym = PREC_DOLLAR, .node = result, .line = line });
 }
 
+/* Main loop of precedence analysis
+ * left = already parsed first operand
+ * stops on a token that cannot continue the expr.
+ * handles postfix .member after operand and if expr.
+ * on success *out is the AST
+ * return 0, ERROR_LEXICAL, ERROR_SYNTAX or ERROR_INTERNAL
+ */
 static int expr_run(Parser* parser, AstNode* left, AstNode** out)
 {
     Stack stack;
