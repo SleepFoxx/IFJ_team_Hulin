@@ -258,6 +258,7 @@ static int make_id_token(Token* out)
     return make_string_token(out, TOK_ID);
 }
 
+/* True if c is a letter, digit or '_' which must not directly follow a number (12ab) */
 static bool number_followed_by_letter(int c)
 {
     return isalnum(c) || c == '_';
