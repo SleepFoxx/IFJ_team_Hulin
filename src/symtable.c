@@ -11,10 +11,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define INITIAL_TABLE_CAPACITY 16
+#define HASH_NUMBER 5381
+#define CAPACITY_MULTIPLIER 2
+#define RESIZE_THRESHOLD 0.75
+#define MIN_SCOPE_LEVEL 0
+
 typedef enum {
     SLOT_EMPTY,
     SLOT_TAKEN,
-    // SLOT_DELETED
 } SlotStatus;
 
 typedef struct {
@@ -37,10 +42,13 @@ typedef struct symtable_t {
 
 /**
  *  Hash function for keys using the djb2 algorithm.
+ *
+ *  @param key Identifier name to be hashed
+ *  @return unsigned long hash
  */
 static unsigned long hash_key(const char* key)
 {
-    unsigned long hash = 5381;
+    unsigned long hash = HASH_NUMBER;
     int c;
 
     while ((c = *key++) != '\0') {
@@ -52,6 +60,11 @@ static unsigned long hash_key(const char* key)
 
 /**
  *  Initializes a hash table with the specified initial capacity.
+ *
+ *  @param hash_table Pointer to hashtable to be initialized
+ *  @param initial_capacity Initial capacity of hashtable
+ *  @return True
+ *          False if malloc fails
  */
 static bool init_hash_table(HashTable* hash_table, int initial_capacity)
 {
@@ -74,10 +87,14 @@ static bool init_hash_table(HashTable* hash_table, int initial_capacity)
 
 /**
  *  Resizes the hash table to double its current capacity.
+ *
+ *  @param hash_table Pointer to hashtable to double its capacity
+ *  @return True
+ *          False if malloc fails
  */
 static bool resize_hash_table(HashTable* hash_table)
 {
-    int new_capacity = hash_table->capacity * 2;
+    int new_capacity = hash_table->capacity * CAPACITY_MULTIPLIER;
 
     Slot* slots = (Slot*)malloc(sizeof(Slot) * new_capacity);
     if (slots == NULL) {
@@ -119,6 +136,9 @@ static bool resize_hash_table(HashTable* hash_table)
 
 /**
  *  Frees the memory of hash table and its slots.
+ *
+ *  @param hash_table Pointer to hashtable to be freed
+ *  @return True
  */
 static bool free_hash_table(HashTable* hash_table)
 {
@@ -132,9 +152,6 @@ static bool free_hash_table(HashTable* hash_table)
     return true;
 }
 
-/**
- *  Initialize symbol table
- */
 symtable_t* symtable_init(void)
 {
     symtable_t* symtable = (symtable_t*)malloc(sizeof(symtable_t));
@@ -151,7 +168,7 @@ symtable_t* symtable_init(void)
         return NULL;
     }
 
-    if (!init_hash_table(&symtable->table[0], 16)) { // Initial capacity of 16
+    if (!init_hash_table(&symtable->table[0], INITIAL_TABLE_CAPACITY)) {
         free(symtable->table);
         free(symtable);
         return NULL;
@@ -160,9 +177,6 @@ symtable_t* symtable_init(void)
     return symtable;
 }
 
-/**
- * Free symtable
- */
 bool symtable_free(symtable_t* symtable)
 {
     if (symtable == NULL) {
@@ -177,11 +191,6 @@ bool symtable_free(symtable_t* symtable)
     return true;
 }
 
-/**
- *  Insert new entry into symtable.
- *
- *  @return ERROR_INTERNAL if internal error occurs, ERROR_REDEFINITION_SEMANTIC if entry with same key already exists in current scope, otherwise return 0
- */
 int symtable_insert(symtable_t* symtable, const char* key, SymbolTableEntry data)
 {
     if (symtable == NULL || key == NULL) {
@@ -191,7 +200,7 @@ int symtable_insert(symtable_t* symtable, const char* key, SymbolTableEntry data
     HashTable* current_symtable = &symtable->table[symtable->scope_level];
 
     // if too full, resize table
-    if ((float)current_symtable->size / current_symtable->capacity > 0.75) {
+    if ((float)current_symtable->size / current_symtable->capacity > RESIZE_THRESHOLD) {
         if (!resize_hash_table(current_symtable)) {
             return ERROR_INTERNAL;
         }
@@ -231,7 +240,7 @@ SymbolTableEntry* symtable_lookup(symtable_t* symtable, const char* key)
         return NULL;
     }
 
-    for (int i = symtable->scope_level; i >= 0; i--) {
+    for (int i = symtable->scope_level; i >= MIN_SCOPE_LEVEL; i--) {
         HashTable* current_symtable = &symtable->table[i];
         unsigned long key_hash = hash_key(key) % current_symtable->capacity;
 
@@ -267,7 +276,7 @@ bool scope_push(symtable_t* symtable)
         // Initialize new hash tables for the new scope levels
         for (int i = symtable->max_scope_level; i < new_max_scope_level; i++) {
             // if failed, free and return
-            if (!init_hash_table(&symtable->table[i], 16)) {
+            if (!init_hash_table(&symtable->table[i], INITIAL_TABLE_CAPACITY)) {
                 for (int j = symtable->max_scope_level; j < i; j++) {
                     free_hash_table(&symtable->table[j]);
                 }
@@ -282,7 +291,7 @@ bool scope_push(symtable_t* symtable)
 
 bool scope_pop(symtable_t* symtable)
 {
-    if (symtable == NULL || symtable->scope_level <= 0) {
+    if (symtable == NULL || symtable->scope_level <= MIN_SCOPE_LEVEL) {
         return false;
     }
 

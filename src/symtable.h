@@ -56,14 +56,57 @@ typedef struct {
 
 typedef struct symtable_t symtable_t;
 
+/**
+ *  Initialize symbol table
+ *
+ *  @return pointer to address or NULL if initialization failed
+ */
 symtable_t* symtable_init(void);
-bool symtable_free(symtable_t* table);
 
-int symtable_insert(symtable_t* table, const char* key, SymbolTableEntry data);
+/**
+ *  Free symbol table
+ *
+ *  @return true or false if table pointer is NULL
+ */
+bool symtable_free(symtable_t* symtable);
 
-SymbolTableEntry* symtable_lookup(symtable_t* table, const char* key);
+/**
+ *  Insert new entry into symtable.
+ *
+ *  @param symtable Pointer to the symbol table
+ *  @param key Identifier name of symbol
+ *  @param data Value assinged to symbol
+ *  @return ERROR_INTERNAL if internal error occurs,
+ *          ERROR_REDEFINITION_SEMANTIC if entry with same key already exists in current scope,
+ *          otherwise 0
+ */
+int symtable_insert(symtable_t* symtable, const char* key, SymbolTableEntry data);
 
-bool scope_push(symtable_t* table);
-bool scope_pop(symtable_t* table);
+/**
+ *  Look for table entry based on key
+ *
+ *  @param symtable Pointer to the symbol table
+ *  @param key Identifier name of symbol to look for
+ *  @return pointer to data or
+ *          NULL if not found
+ */
+SymbolTableEntry* symtable_lookup(symtable_t* symtable, const char* key);
+
+/**
+ *  Push a new scope level onto the symbol table
+ *
+ *  @param symtable Pointer to the symbol table
+ *  @return true if the new scope was created,
+ *          false on NULL pointer or memory allocation failure
+ */
+bool scope_push(symtable_t* symtable);
+/**
+ *  Pop the current scope level and free all its entries
+ *
+ *  @param symtable Pointer to the symbol table
+ *  @return true if the scope was removed,
+ *          false if symtable is NULL or already at root scope
+ */
+bool scope_pop(symtable_t* symtable);
 
 #endif
