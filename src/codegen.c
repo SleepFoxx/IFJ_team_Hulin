@@ -451,7 +451,6 @@ static void generate_assign(AstNode* stmt)
     printf("\n");
 }
 
-
 /**
  * Generates if-else branching
  * @param stmt AST if node
