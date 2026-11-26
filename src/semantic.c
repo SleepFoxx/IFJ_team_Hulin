@@ -25,27 +25,169 @@ static int unique_var_id = 0;
 
 static symtable_t* ext_methods[16] = { NULL };
 
+/**
+ *  Analyze a function or extension method definition.
+ *
+ *  @param node Pointer to the function AST node (AST_FUNC)
+ *  @return 0 on success, or a corresponding semantic/internal error code on failure
+ */
 static int analyze_function(AstNode* node);
+
+/**
+ *  Analyze function parameters, body statements, and validate or infer its return type.
+ *
+ *  @param node Pointer to the function AST node
+ *  @param entry Pointer to the function's symbol table entry
+ *  @param locals Pointer to the local symbol table for the function
+ *  @return 0 on success,
+ *          corresponding semantic/internal error code on failure
+ */
 static int analyze_function_body(AstNode* node, SymbolTableEntry* entry, symtable_t* locals);
+
+/**
+ *  Check whether an actual expression type is compatible with an expected type.
+ *
+ *  @param expected Expected AST data type
+ *  @param actual Actual AST data type of the expression
+ *  @return true if the actual type can be used where the expected type is required,
+ *          false otherwise
+ */
 static bool is_type_compatible(AstType expected, AstType actual);
+
+/**
+ *  Register all built-in functions into global functions scope (no other scope)
+ *
+ *  @return 0 on success,
+ *          error from symtable_insert function
+ */
 static int builtin_functions(void);
+
+/**
+ *  Find and return last statement inside of block
+ *
+ *  @param block Pointer to block or statement AST node
+ *  @return Pointer to last statement
+ *          NULL if block is empty
+ */
 static AstNode* last_statement(AstNode* block);
+
+/**
+ *  Determine resulting type of statement
+ *
+ *  @param statement Pointer to statemnt AST node
+ *  @return resulting AST type of the statement,
+ *          AST_TYPE_UNIT if it produces no value
+ */
 static AstType statement_result_type(AstNode* statement);
+
+/**
+ *  Check if all branches end with explicit return
+ *
+ *  @param statement Pointer to statement AST node
+ *  @return true if every branch is explicitly
+ *          false otherwise
+ */
 static bool all_branches_return(AstNode* statement);
+
+/**
+ *  Determine resulting type of branch based on its last statement
+ *
+ *  @param branch Pointer to branch AST node
+ *  @return AST type of the branch
+ *          AST_TYPE_UNIT if it ends with only return
+ */
 static AstType branch_type(AstNode* branch);
+
+/**
+ *  Combine resulting types of branches
+ *
+ *  @param left AST type of then branch
+ *  @param right AST type of else branch
+ *  @return combined AST type of branches
+ *          AST type unknown if not compatible
+ */
 static AstType merge_branch_types(AstType left, AstType right);
+
+/**
+ *  Count number of nodes
+ *
+ *  @param first Pointer to first node in linked list
+ *  @return Total number of nodes
+ */
 static int cnt_nodes(const AstNode* first);
+
+/**
+ *  Get number of items in specific list at given index
+ *
+ *  @param list_cnt Total number of lists
+ *  @param sizes array of sizes of each lists
+ *  @param index index of list
+ *  @param total total number of parameters/arguments across all lists
+ *  @return Number of items in lists at given index
+ */
 static int list_size_at_index(int list_cnt, const int* sizes, int index, int total);
+
+/**
+ *  Get number of parameters lists for given function
+ *
+ *  @param func Pointer to function symbol table entry
+ *  @return Number of parameters lists (1 for built-in functions)
+ */
 static int func_list_cnt(const SymbolTableEntry* func);
+
+/**
+ *  Get the number of parameters in a specific parameter list of a function
+ *
+ *  @param func Pointer to function symbol table entry
+ *  @param index Index of the parameter list
+ *  @return Number of parameters in the specified list
+ */
 static int func_list_size(const SymbolTableEntry* func, int index);
+
+/**
+ *  Check if function has been analyzed before resolving its return type
+ *
+ *  @param func Pointer to the function's symbol table entry
+ *  @return 0 on success,
+ *          semantic/internal error code on failure
+ */
 static int resolve_func(SymbolTableEntry* func);
+
+/**
+ *  Analyze call arguments and validate their count, list structure, and types against a function
+ *
+ *  @param first_arg Pointer to the first argument AST node
+ *  @param arg_list_count Number of argument lists
+ *  @param arg_list_sizes Array of argument counts per list
+ *  @param func Pointer to the called function's symbol table entry
+ *  @param symtable Pointer to the current scope's symbol table
+ *  @return 0 if all arguments are valid,
+ *          corresponding semantic/internal error code on failure
+ */
 static int check_arguments(AstNode* first_arg, int arg_list_count, const int* arg_list_sizes, SymbolTableEntry* func, symtable_t* symtable);
+
+/**
+ *  Free all symbol tables allocated for extension methods
+ */
 static void free_ext_methods(void);
+
+/**
+ *  Resolve the type of a built-in member
+ *
+ *  @param receiver_type AST data type of the receiver expression
+ *  @param name Name of the member
+ *  @param is_known_valmem Output flag set to true if the member name matches a built-in property
+ *  @return Resulting AST type of the built-in member,
+ *          AST_TYPE_UNKNOWN if invalid or unknown
+ */
 static AstType builtin_member_type(AstType receiver_type, const char* name, bool* is_known_valmem);
+
 static int analyze_program(AstNode* node, symtable_t* symtable);
 
 static int analyze_function(AstNode* node)
 {
+
+    // select target method table
     symtable_t* target = node->func.is_extension ? ext_methods[node->func.receiver_type] : functions;
 
     SymbolTableEntry* entry = (target != NULL) ? symtable_lookup(target, node->func.name) : NULL;
@@ -56,6 +198,7 @@ static int analyze_function(AstNode* node)
         return 0;
     }
 
+    // create local symbol table
     symtable_t* locals = symtable_init();
     if (locals == NULL) {
         return ERROR_INTERNAL;
@@ -99,11 +242,14 @@ static int analyze_function_body(AstNode* node, SymbolTableEntry* entry, symtabl
     if (node->func.block == NULL) {
         return 0;
     }
+
+    // analyze function body statements
     error = semantic_analysis(node->func.block, locals);
     if (error != 0) {
         return error;
     }
 
+    // check last statement and skip if it explicit return or empty
     AstNode* last = last_statement(node->func.block);
     if (last == NULL || last->kind == AST_RETURN) {
         return 0;
@@ -138,6 +284,7 @@ static bool is_type_compatible(AstType expected, AstType actual)
     if (expected == AST_TYPE_ANY) {
         return true;
     }
+    // allow return form int to double
     if (expected == AST_TYPE_DOUBLE && actual == AST_TYPE_INT) {
         return true;
     }
@@ -145,6 +292,7 @@ static bool is_type_compatible(AstType expected, AstType actual)
 }
 static int builtin_functions(void)
 {
+    // parameters definition
     static FuncParam p_any[] = { { "value", AST_TYPE_ANY } };
     static FuncParam p_to_int[] = { { "value", AST_TYPE_DOUBLE } };
     static FuncParam p_str_length[] = { { "value", AST_TYPE_STRING } };
@@ -171,6 +319,7 @@ static int builtin_functions(void)
         { "readBoolean", AST_TYPE_BOOL, 0, NULL },
     };
 
+    // insert functions int symtable
     for (size_t i = 0; i < sizeof(builtins) / sizeof(builtins[0]); i++) {
         SymbolTableEntry entry = { 0 };
         entry.name = (char*)builtins[i].name;
@@ -198,6 +347,8 @@ static AstNode* last_statement(AstNode* block)
     if (block->kind != AST_BLOCK) {
         return block;
     }
+
+    // find last statement
     AstNode* statement = block->block.first_statement;
     while (statement != NULL && statement->next != NULL) {
         statement = statement->next;
@@ -263,6 +414,8 @@ static AstType merge_branch_types(AstType left, AstType right)
     if (left == right) {
         return left;
     }
+
+    // mixed branch returns should return double
     if ((left == AST_TYPE_INT && right == AST_TYPE_DOUBLE) || (left == AST_TYPE_DOUBLE && right == AST_TYPE_INT)) {
         return AST_TYPE_DOUBLE;
     }
@@ -289,6 +442,7 @@ static int list_size_at_index(int list_cnt, const int* sizes, int index, int tot
 
 static int func_list_cnt(const SymbolTableEntry* func)
 {
+    // built-in functions have no AST node and use single param list
     if (func->ast_node == NULL) {
         return 1;
     }
@@ -305,6 +459,7 @@ static int func_list_size(const SymbolTableEntry* func, int index)
 
 static int resolve_func(SymbolTableEntry* func)
 {
+    // detect recursion
     if (func->is_analyzing) {
         for (FuncFrame* frame = current_frame; frame != NULL; frame = frame->prev) {
             if (frame->entry->type == AST_TYPE_UNKNOWN) {
@@ -324,6 +479,7 @@ static int resolve_func(SymbolTableEntry* func)
 
 static int check_arguments(AstNode* first_arg, int arg_list_count, const int* arg_list_sizes, SymbolTableEntry* func, symtable_t* symtable)
 {
+    // analyze argument expressions
     for (AstNode* arg = first_arg; arg != NULL; arg = arg->next) {
         int error = semantic_analysis(arg, symtable);
         if (error != 0) {
@@ -331,6 +487,7 @@ static int check_arguments(AstNode* first_arg, int arg_list_count, const int* ar
         }
     }
 
+    // validate number of list and param count in them
     int arg_cnt = cnt_nodes(first_arg);
     int lists = func_list_cnt(func);
     if (arg_list_count != lists || arg_cnt != func->param_count) {
@@ -343,6 +500,7 @@ static int check_arguments(AstNode* first_arg, int arg_list_count, const int* ar
         }
     }
 
+    // skip  when checking extension method arguments
     bool is_builtin = (func->ast_node == NULL);
     AstNode* param = NULL;
     if (!is_builtin) {
@@ -894,6 +1052,7 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         }
     } break;
     case AST_CALL: {
+        // check if function thats called is in symtable
         SymbolTableEntry* func = symtable_lookup(functions, node->call.name);
         if (func == NULL) {
             return ERROR_UNDEFINED_SEMANTIC;
@@ -904,6 +1063,7 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
             return error;
         }
 
+        // validate function arguments
         error = check_arguments(node->call.first_arg, node->call.arg_list_count, node->call.arg_list_sizes, func, symtable);
         if (error != 0) {
             return error;
@@ -912,6 +1072,7 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
         node->type = func->type;
     } break;
     case AST_MEMBER: {
+        // analyze reciever expression
         error = semantic_analysis(node->member.receiver, symtable);
         if (error != 0) {
             return error;
@@ -924,6 +1085,7 @@ int semantic_analysis(AstNode* node, symtable_t* symtable)
             return ERROR_TYPE_SEMANTIC;
         }
 
+        // resolve built-ins value members
         bool is_valmem = false;
         AstType valmem_type = builtin_member_type(receiver_type, name, &is_valmem);
         bool is_called = (node->member.has_parentheses || node->member.first_arg != NULL);
