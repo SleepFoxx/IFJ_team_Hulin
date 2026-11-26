@@ -800,7 +800,7 @@ static int parse_return_stmt(Parser* p, AstNode** out_return_stmt)
         return err;
     }
 
-    if (p->current_token.type != TOK_NEWLINE && p->current_token.type != TOK_SEMICOLON) {
+    if (p->current_token.type != TOK_NEWLINE && p->current_token.type != TOK_SEMICOLON && p->current_token.type != TOK_KW_ELSE) {
         err = parse_expr_or_call(p, &return_value);
         if (err != 0) {
             free_ast(return_value);
