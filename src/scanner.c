@@ -97,6 +97,8 @@ static bool tab_in_indent = false;
 static bool indent_done = false;
 static int logical_indent = 0;
 static int paren_depth = 0;
+static bool pending_div = false;
+static bool pending_dot = false;
 
 static int* indent_stack = NULL;
 static size_t indent_count = 0;
@@ -125,6 +127,8 @@ void scanner_init(FILE* input_file)
     indent_done = false;
     logical_indent = 0;
     paren_depth = 0;
+    pending_div = false;
+    pending_dot = false;
     indent_count = 0;
     interp_count = 0;
 }
@@ -254,6 +258,11 @@ static int make_id_token(Token* out)
     return make_string_token(out, TOK_ID);
 }
 
+/* True if c is a letter, digit or '_' which must not directly follow a number (12ab) */
+static bool number_followed_by_letter(int c)
+{
+    return isalnum(c) || c == '_';
+}
 /* Make a token for an integer */
 static int make_int_token(Token* out)
 {
@@ -280,6 +289,40 @@ static int make_at_main_token(Token* out)
     return make_token(out, TOK_AT_MAIN);
 }
 
+/* Indentation of first token on line
+ * Returns 0 if token may follow, otherwise value for scanner_next
+ * indent/dedent token stored in token_out
+ */
+static int handle_line_start(Token* token_out, bool* emitted)
+{
+    *emitted = false;
+    if (tab_in_indent) {
+        return ERROR_LEXICAL;
+    }
+    if (paren_depth > 0) {
+        if (line_indent <= logical_indent) {
+            return ERROR_LEXICAL;
+        }
+    } else if (line_indent > indent_top()) {
+        if (indent_push(line_indent) != 0) {
+            return ERROR_INTERNAL;
+        }
+        *emitted = true;
+        return make_token(token_out, TOK_INDENT);
+    } else if (line_indent < indent_top()) {
+        indent_count--;
+        if (line_indent > indent_top()) {
+            return ERROR_LEXICAL;
+        }
+        *emitted = true;
+        return make_token(token_out, TOK_DEDENT);
+    } else {
+        logical_indent = line_indent;
+    }
+    at_line_start = false;
+    return 0;
+}
+
 int scanner_next(Token* token_out)
 {
     token_out->type = TOK_EOF;
@@ -302,6 +345,21 @@ int scanner_next(Token* token_out)
     }
     dstring_clear(&buffer);
 
+    if (pending_dot) {
+        pending_dot = false;
+        return make_token(token_out, TOK_DOT);
+    }
+
+    if (pending_div) {
+        bool emitted;
+        int err = handle_line_start(token_out, &emitted);
+        if (err != 0 || emitted) {
+            return err;
+        }
+        pending_div = false;
+        return make_token(token_out, TOK_DIV);
+    }
+
     ScannerState state = STATE_START;
 
     if (interp_count > 0 && !interp_stack[interp_count - 1].in_expr) {
@@ -322,30 +380,12 @@ int scanner_next(Token* token_out)
                 return ERROR_LEXICAL;
             }
             if (at_line_start && c != ' ' && c != '\t' && c != '\n' && c != EOF && c != '/') {
-                if (tab_in_indent) {
-                    return ERROR_LEXICAL;
-                }
-                if (paren_depth > 0) {
-                    if (line_indent <= logical_indent) {
-                        return ERROR_LEXICAL;
-                    }
-                } else if (line_indent > indent_top()) {
-                    if (indent_push(line_indent) != 0) {
-                        return ERROR_INTERNAL;
-                    }
+                bool emitted;
+                int err = handle_line_start(token_out, &emitted);
+                if (err != 0 || emitted) {
                     unget_char(c);
-                    return make_token(token_out, TOK_INDENT);
-                } else if (line_indent < indent_top()) {
-                    indent_count--;
-                    if (line_indent > indent_top()) {
-                        return ERROR_LEXICAL;
-                    }
-                    unget_char(c);
-                    return make_token(token_out, TOK_DEDENT);
-                } else {
-                    logical_indent = line_indent;
+                    return err;
                 }
-                at_line_start = false;
             }
             switch (c) {
             case ' ':
@@ -535,6 +575,17 @@ int scanner_next(Token* token_out)
                     if (eol_required) {
                         return ERROR_LEXICAL;
                     }
+                    if (at_line_start) {
+                        bool emitted;
+                        int err = handle_line_start(token_out, &emitted);
+                        if (err != 0) {
+                            return err;
+                        }
+                        if (emitted) {
+                            pending_div = true;
+                            return 0;
+                        }
+                    }
                     return make_token(token_out, TOK_DIV);
                 }
                 break;
@@ -600,6 +651,9 @@ int scanner_next(Token* token_out)
                 state = (c == '.') ? STATE_INT_DOT : STATE_EXP_START;
                 break;
             }
+            if (number_followed_by_letter(c)) {
+                return ERROR_LEXICAL;
+            }
             unget_char(c);
             return make_int_token(token_out);
         case STATE_INT:
@@ -619,6 +673,9 @@ int scanner_next(Token* token_out)
                 }
                 state = (c == '.') ? STATE_INT_DOT : STATE_EXP_START;
                 break;
+            }
+            if (number_followed_by_letter(c)) {
+                return ERROR_LEXICAL;
             }
             unget_char(c);
             return make_int_token(token_out);
@@ -658,6 +715,10 @@ int scanner_next(Token* token_out)
                 break;
             }
             unget_char(c);
+            if (isalpha(c) || c == '_') {
+                pending_dot = true;
+                return make_int_token(token_out);
+            }
             return ERROR_LEXICAL;
         case STATE_DOUBLE:
             if (isdigit(c)) {
@@ -678,7 +739,10 @@ int scanner_next(Token* token_out)
                 break;
             }
             if (c == 'd' || c == 'D') {
-                return make_double_token(token_out);
+                c = next_char();
+            }
+            if (number_followed_by_letter(c)) {
+                return ERROR_LEXICAL;
             }
             unget_char(c);
             return make_double_token(token_out);
@@ -714,7 +778,10 @@ int scanner_next(Token* token_out)
                 break;
             }
             if (c == 'd' || c == 'D') {
-                return make_double_token(token_out);
+                c = next_char();
+            }
+            if (number_followed_by_letter(c)) {
+                return ERROR_LEXICAL;
             }
             unget_char(c);
             return make_double_token(token_out);

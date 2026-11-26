@@ -19,6 +19,9 @@ void stack_init(Stack* stack)
     stack->capacity = 0;
 }
 
+/* Make room for one more item, if stack is full, double its capacity
+ * return 0 or ERROR_INTERNAL if realloc fails
+ */
 static int stack_grow(Stack* stack)
 {
     if (stack->top < stack->capacity) {
