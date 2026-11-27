@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* returns a heap copy of str */
 static char* mem_string(const char* str)
 {
     size_t len = strlen(str) + 1;
@@ -31,6 +32,7 @@ static char* mem_string(const char* str)
     return copy;
 }
 
+/* line number of the current token */
 static int current_line(Parser* p)
 {
     return p->current_token.line;
@@ -68,6 +70,7 @@ static int token_expect(Parser* p, TokenType expected)
     return ERROR_SYNTAX;
 }
 
+/* consumes a mandatory statement terminator */
 static int eol_expect(Parser* p)
 {
     if (p->current_token.type == TOK_NEWLINE || p->current_token.type == TOK_SEMICOLON) {
@@ -76,6 +79,8 @@ static int eol_expect(Parser* p)
     return ERROR_SYNTAX;
 }
 
+/*  ends a statement that may have finished with an indented block */
+/* if the last consumed token was DEDENT the block already terminated the statement and no newline/semicolon is required */
 static int stmt_end(Parser* p)
 {
     if (p->last_consumed == TOK_DEDENT) {
@@ -84,6 +89,7 @@ static int stmt_end(Parser* p)
     return eol_expect(p);
 }
 
+/* compares token string value to a "word" */
 static bool is_word(const Parser* p, const char* word)
 {
     return p->current_token.type == TOK_ID && strcmp(p->current_token.str_value, word) == 0;
@@ -849,6 +855,7 @@ static int parse_inline_stmt(Parser* p, AstNode** out_inline_stmt)
     }
 }
 
+/* looks past a newline for else belonging to an inline branch */
 static int skip_newline_before_else(Parser* p)
 {
     if (p->current_token.type != TOK_NEWLINE) {
@@ -963,6 +970,7 @@ static int parse_if(Parser* p, bool is_expr, AstNode** out_if)
     return 0;
 }
 
+/* public wrapper for parsing if used as an expression */
 int parse_if_expr(Parser* p, AstNode** out_if)
 {
     return parse_if(p, true, out_if);
